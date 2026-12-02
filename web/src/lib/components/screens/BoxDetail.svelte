@@ -31,14 +31,22 @@
   }
 
   // Le portail ne pousse pas l'etat des boitiers : la page le relit tant qu'une installation est en
-  // cours, et un moment apres une action (le temps que le boitier commence, puis redemarre). Elle
-  // s'arrete seule, une page laissee ouverte n'interroge pas le serveur pour rien.
+  // cours, puis WATCH_MS encore apres l'avoir vue (le boitier annonce la fin AVANT de redemarrer : la
+  // nouvelle version n'arrive qu'ensuite), et WATCH_MS apres une action lancee d'ici. Valable aussi pour
+  // une installation lancee de HA ou du boitier. Elle s'arrete seule : une page laissee ouverte
+  // n'interroge pas le serveur pour rien.
   const POLL_MS = 3000, WATCH_MS = 3 * 60 * 1000;
-  let watchUntil = $state(0);
+  let watchUntil = $state(0);   // pose par une action lancee d'ici
+  let seenUntil = 0;            // prolonge a chaque installation vue (pas reactif : relu par le minuteur)
+  const watching = (): boolean => {
+    if (b.installing) seenUntil = Date.now() + WATCH_MS;
+    return !!b.installing || Math.max(watchUntil, seenUntil) > Date.now();
+  };
   $effect(() => {
-    if (!b.installing && watchUntil <= Date.now()) return;
+    void watchUntil;
+    if (!watching()) return;
     const timer = setInterval(() => {
-      if (!b.installing && watchUntil <= Date.now()) { clearInterval(timer); return; }
+      if (!watching()) { clearInterval(timer); return; }
       void invalidateAll();
     }, POLL_MS);
     return () => clearInterval(timer);
