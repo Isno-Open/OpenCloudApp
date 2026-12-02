@@ -26,9 +26,12 @@ export type PluginApi = {
   registerTheme: (decl: ThemeDecl | (() => ThemeDecl)) => void;   // apporte un theme ; une fonction : relu a chaque page
   defaultCap: number;
   settings: () => unknown;   // ses reglages tels que ranges (a relire par sa fonction de lecture), relus a chaque appel
+  declareOption: (decl: OptionDecl) => void;                              // declare une option activable a part (options.ts)
+  optionGranted: (accountId: string, optionId: string) => Promise<boolean>;   // option gratuite, ou dans l'offre du compte
 };
 import type { PluginSettings, ThemeDecl, PluginCategory } from "./plugin-contract.js";
 import type { FamilyDecl } from "./family-contract.js";
+import type { OptionDecl } from "./options.js";
 export { THEME_MODE, THEME_SHAPE, type ThemeMode, type ThemeShape, PLUGIN_CATEGORY, EXCLUSIVE_CATEGORIES, isPluginCategory, type PluginCategory, SETTING_KIND, TEXT_FORMAT, IMAGE_MAX_CHARS, IMAGE_TYPES, ICON_MIN_PX, type SettingKind, type TextFormat, type SettingField, type SettingValue, type LocalizedText, type PluginSettings, type Icon, type ThemeDecl, type ThemeToken, type ThemePalette, THEME_TOKENS } from "./plugin-contract.js";
 
 /** Champs propres au portail, que le moteur ne connait pas (voir PLUGIN_EXTRA dans plugins.ts, qui les

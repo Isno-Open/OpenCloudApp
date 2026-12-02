@@ -19,6 +19,7 @@ import type { PortalConfig } from "./config.js";
 import { registerAuthProvider, localProvider } from "./auth-provider.js";
 import { ensureAccount, markMissingAccounts, getAccount, listAccounts, removeAccount } from "./store.js";
 import { DEFAULT_CAP } from "./entitlement.js";
+import { declareOption, optionGrantedFor } from "./option-access.js";
 import { localAccountsPlugin } from "./plugins/local-accounts.js";
 import { loadConfig } from "./config.js";
 import { createPluginHost, enabledIn as hostEnabledIn, withPluginOn as hostWithPluginOn, withPluginOff as hostWithPluginOff, PLUGIN_ID_RE, type EnabledRules } from "@isno-open/plugin-host";
@@ -100,6 +101,8 @@ const host = createPluginHost<PluginApi, PluginCategory, PluginExtra>({
     registerDeviceFamily,
     registerTheme,
     settings: () => loadConfig()?.pluginSettings?.[id],
+    declareOption: (decl) => declareOption(id, decl),
+    optionGranted: optionGrantedFor,
   }),
   storedSettings: (id) => loadConfig()?.pluginSettings?.[id],
   log: (m) => console.error(m),
