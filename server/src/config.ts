@@ -30,6 +30,11 @@ export type PortalConfig = {
   appName?: string;
   // Reglages propres a chaque greffon, par identifiant (chaque greffon valide les siens).
   pluginSettings?: Record<string, unknown>;
+  // Options declarees par les plugins (options.ts) : base de chacune, { "<option>": { "base": "free"|"off" } }.
+  // Absente : la base que le plugin declare.
+  options?: unknown;
+  // Offres : [{ id, label: {fr,en}, options: [...], includes?, priceRef? }], verifiees par parseOffers.
+  offers?: unknown;
   // Sources de plugins ajoutees par l'operateur (adresses https de catalogues), en plus du catalogue ISNO.
   pluginSources?: string[];
   // Messagerie (SMTP), validee par mail.ts. Absente : invitation et mot de passe oublie masques.
