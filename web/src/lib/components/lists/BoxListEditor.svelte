@@ -65,10 +65,11 @@
     }
   }
   /** Resume d'un element : ses champs visibles hors de la ligne (le premier en gras), puis ses cases cochees. */
-  function summary(it: DraftItem): { lead: string; rest: string; tags: string[] } {
+  function summary(it: DraftItem): { lead: string; rest: string; tags: { key: string; text: string }[] } {
     const full = ready(it);
     const parts = list.fields.filter((f) => !onRow(f) && f.kind !== LIST_FIELD.toggle && full[f.key] !== undefined).map((f) => shown(f, full[f.key])).filter((x) => x !== '');
-    const tags = list.fields.filter((f) => !onRow(f) && f.kind === LIST_FIELD.toggle && full[f.key] === true).map((f) => shown(f, true));
+    // identifiees par la cle de leur champ : deux cases peuvent porter le meme libelle
+    const tags = list.fields.filter((f) => !onRow(f) && f.kind === LIST_FIELD.toggle && full[f.key] === true).map((f) => ({ key: f.key, text: shown(f, true) }));
     return { lead: parts[0] ?? '', rest: parts.slice(1).join(' · '), tags };
   }
 
@@ -181,7 +182,7 @@
             {#if daysField}{#each DAYS as d (d)}<span class={['dchip', { on: dayOn(value(i, daysField), d) }]} title={s.weekdayLong[d]}>{s.weekdayShort[d]}</span>{/each}{/if}
           </span>
           <span class="what"><b>{sum.lead}</b>{#if sum.rest}<span class="rest">{` · ${sum.rest}`}</span>{/if}{#if off}<span class="rest">{` · ${s.listPaused}`}</span>{/if}</span>
-          <span class="tags">{#each sum.tags as tag (tag)}<span class="tag">{tag}</span>{/each}</span>
+          <span class="tags">{#each sum.tags as tag (tag.key)}<span class="tag">{tag.text}</span>{/each}</span>
           <button type="button" class={['btn', 'ghost', 'sm', { primary: open === i }]} aria-expanded={open === i} data-item-toggle
             onclick={() => { open = open === i ? null : i; }}>{open === i ? s.editClose : s.editOpen}</button>
         </div>

@@ -72,9 +72,12 @@ const family: FamilyDecl = {
       try { h = JSON.parse(payload); } catch { return []; }
       const o = isRecord(h) ? h : {};
       const volets = Array.isArray(o.volets) ? o.volets.filter((v): v is string => typeof v === "string") : [];
-      // les elements partent tels quels : le coeur les verifie contre le schema (liste refusee entiere sinon)
-      return [{ fact: FACT.list, list: "horaires", items: Array.isArray(o.items) ? o.items : [],
-        options: { device: volets.map((v) => ({ value: v, label: T(v, v), group: T("Volets", "Shutters") })) } }];
+      // des elements qui ne sont pas une liste : rien n'est lu (jamais une liste vide a leur place, qui
+      // effacerait les programmes) ; absents : seules les options changent. Une liste part telle quelle,
+      // le coeur la verifie contre le schema (refusee entiere sinon).
+      if (o.items !== undefined && !Array.isArray(o.items)) return [];
+      const options = { device: volets.map((v) => ({ value: v, label: T(v, v), group: T("Volets", "Shutters") })) };
+      return [Array.isArray(o.items) ? { fact: FACT.list, list: "horaires", items: o.items, options } : { fact: FACT.list, list: "horaires", options }];
     }
     if (path === "sante") {
       let h: unknown;

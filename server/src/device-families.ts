@@ -437,8 +437,9 @@ const listWaiters = new Map<string, ListWaiter[]>();
 const listKey = (family: string, box: string, list: string): string => `${family}/${box}/${list}`;
 
 /** Attendre la reponse du boitier a l'envoi de la liste `list`, au plus `timeoutMs` : la reponse, ou
- *  null. S'inscrire AVANT de publier (la reponse peut arriver aussitot). */
-export function awaitListAnswer(family: string, box: string, list: string, timeoutMs: number): Promise<ListAnswer | null> {
+ *  null. S'inscrire AVANT de publier (la reponse peut arriver aussitot). Interne : seul sendBoxList
+ *  l'appelle, un envoi a la fois par liste (la reponse ne dit pas a quel envoi elle repond). */
+function awaitListAnswer(family: string, box: string, list: string, timeoutMs: number): Promise<ListAnswer | null> {
   return new Promise((resolve) => {
     const k = listKey(family, box, list);
     const timer = setTimeout(() => {
