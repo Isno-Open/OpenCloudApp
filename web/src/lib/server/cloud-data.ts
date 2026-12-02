@@ -33,6 +33,12 @@ const boitierOf = (d: { deviceId: string; name: string; firmware: string; lastSe
     online: deviceOnline(d.firmware, d.deviceId), cloudDisabled: st?.disabled === true, updateAvailable: !!st?.latest && !!st.firmware && isNewerVersion(st.latest, st.firmware),
     installing: installingOf(st, deviceOnline(d.firmware, d.deviceId)),
     count: countHome(d.firmware, st?.devices), lastSeenAt: d.lastSeenAt ?? null,
+    // la liste affichee est celle que le boitier a publiee, jamais une copie gardee par le portail ;
+    // l'onglet existe des que la famille la declare (vide et non modifiable tant qu'il ne l'a pas publiee)
+    lists: (familyById(d.firmware)?.boxLists ?? []).map((l) => {
+      const ls = st?.lists.get(l.id);
+      return { ...l, items: ls?.items ?? null, options: ls?.options ?? {} };
+    }),
     ...(st ? {
       wifi: { ssid: st.network.ssid ?? null, ip: st.network.ip ?? null, rssiDbm: st.health.rssiDbm ?? null },
       broker: st.network.broker ?? null,

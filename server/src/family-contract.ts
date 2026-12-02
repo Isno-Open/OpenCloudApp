@@ -54,11 +54,63 @@ export const KIND_PLACE = { home: "home", box: "box" } as const;
 export type KindPlace = (typeof KIND_PLACE)[keyof typeof KIND_PLACE];
 // natures permises : nombre, case, choix, texte (le coeur refuse le reste, device-families.ts)
 
+/** EDITEUR DE LISTE d'elements, sur le boitier entier : une liste que le boitier garde et applique
+ *  lui-meme (programmes horaires des volets, programmation d'un poele...). La famille en declare le
+ *  SCHEMA (boxLists), le portail dessine l'editeur sans rien savoir du domaine : une ligne repliee par
+ *  element, une ligne ouverte en edition, l'ajout, puis l'envoi de la liste ENTIERE au boitier
+ *  (writeList). La liste affichee est celle que le boitier publie (fait `list`), jamais une copie gardee
+ *  par le portail ; il peut la refuser (fait `listRefused`).
+ *
+ *  Les champs sont des types GENERIQUES, fixes par le coeur, comme les controles des cartes : */
+export const LIST_FIELD = {
+  number: "number",       // nombre borne (min, max, pas, unite)
+  date: "date",           // date du calendrier, AAAA-MM-JJ
+  time: "time",           // heure du jour, HH:MM (00:00 a 23:59)
+  weekdays: "weekdays",   // jours de la semaine : masque de 7 bits, lundi = bit 0, dimanche = bit 6
+  choice: "choice",       // choix dans une liste d'options (fixees par le schema, ou fournies par le boitier)
+  toggle: "toggle",       // case a cocher (oui ou non)
+  text: "text",           // texte libre, longueur bornee
+} as const;
+export type ListFieldKind = (typeof LIST_FIELD)[keyof typeof LIST_FIELD];
+/** Raccourcis du champ « jours » (masques de LIST_FIELD.weekdays) : semaine, week-end, tous les jours. */
+export const WEEKDAY_PRESET = { week: 0b0011111, weekend: 0b1100000, all: 0b1111111 } as const;
+/** Nombre de jours d'un masque de jours. */
+export const WEEKDAY_COUNT = 7;
+
+/** Valeur d'un champ d'element : nombre (nombre, jours), booleen (case), texte (date, heure, choix, texte). */
+export type ListValue = number | boolean | string;
+/** Un element de la liste : une valeur par cle de champ VISIBLE (voir visibleWhen). */
+export type ListItem = Readonly<Record<string, ListValue>>;
+/** Option d'un choix ; `group` range les options sous un intertitre (ex. « Volets », « Centrales »). */
+export type ListChoiceOption = { value: string; label: LocalizedText; group?: LocalizedText };
+/** Visibilite conditionnelle : le champ n'existe dans un element que si le champ `field` (un choix ou une
+ *  case declares AVANT lui) vaut l'une des valeurs `equals`. Masque, il n'a pas de valeur. */
+export type ListVisibleWhen = { field: string; equals: readonly ListValue[] };
+/** short : libelle court, dans le resume de la ligne repliee (ex. « heure variable » pour une case). */
+type ListFieldBase = { key: string; label: LocalizedText; hint?: LocalizedText; short?: LocalizedText; visibleWhen?: ListVisibleWhen };
+export type ListFieldDecl =
+  | (ListFieldBase & { kind: typeof LIST_FIELD.number; min: number; max: number; step: number; unit?: string })
+  | (ListFieldBase & { kind: typeof LIST_FIELD.date })
+  | (ListFieldBase & { kind: typeof LIST_FIELD.time })
+  | (ListFieldBase & { kind: typeof LIST_FIELD.weekdays })
+  // options absentes : elles dependent du boitier (ses appareils, par exemple) et arrivent avec le fait `list`
+  | (ListFieldBase & { kind: typeof LIST_FIELD.choice; options?: readonly ListChoiceOption[] })
+  | (ListFieldBase & { kind: typeof LIST_FIELD.toggle })
+  | (ListFieldBase & { kind: typeof LIST_FIELD.text; maxLength: number });
+
+/** Une liste du boitier, telle que la famille la declare. Elle a son onglet sur la page du boitier.
+ *  label : nom de l'onglet ; hint : phrase d'explication en tete ; addLabel : le bouton d'ajout
+ *  (« Ajouter un programme ») ; max : nombre maximal d'elements ; fields : les champs d'un element, dans
+ *  l'ordre d'affichage ; defaults : valeurs d'un nouvel element ; enabled : cle d'une case du schema,
+ *  montree en interrupteur sur la ligne (element actif ou en pause). */
+export type BoxListDecl = { id: string; label: LocalizedText; hint?: LocalizedText; addLabel: LocalizedText; max: number;
+  fields: readonly ListFieldDecl[]; defaults?: ListItem; enabled?: string };
+
 /** Ce que le coeur passe a read() : un message d'un boitier, sans `<racine>/<boitier>/`. */
 export type FamilyMessage = { box: string; path: string; payload: string; retained: boolean };
 
 /** Ce que read() rend : des FAITS, que le coeur verifie avant de les appliquer. */
-export const FACT = { presence: "presence", device: "device", state: "state", box: "box", event: "event", gone: "gone", file: "file" } as const;
+export const FACT = { presence: "presence", device: "device", state: "state", box: "box", event: "event", gone: "gone", file: "file", list: "list", listRefused: "listRefused" } as const;
 export type FactKind = (typeof FACT)[keyof typeof FACT];
 export const EVENT_LEVEL = { info: "info", alert: "alert" } as const;
 export type EventLevel = (typeof EVENT_LEVEL)[keyof typeof EVENT_LEVEL];
@@ -100,7 +152,15 @@ export type Fact =
   // reponse du boitier a une demande de fichier (boxFiles, requestFile) : remise a la requete qui
   // l'attend, JAMAIS gardee par le portail ; refusee si elle arrive en message retenu (elle resterait
   // sur le broker)
-  | { fact: typeof FACT.file; file: string; content: string };
+  | { fact: typeof FACT.file; file: string; content: string }
+  // liste du boitier (un `boxLists`), telle qu'il la garde : `items` la liste ENTIERE (verifiee contre le
+  // schema ; un element hors schema fait refuser tout le fait, la renvoyer amputee effacerait ce qu'on n'a
+  // pas su lire). `options` : celles des choix sans options fixes, par cle de champ (ex. les appareils du
+  // boitier) ; une cle absente garde ses options. Un fait peut ne porter que les options.
+  | { fact: typeof FACT.list; list: string; items?: readonly ListItem[]; options?: Readonly<Record<string, readonly ListChoiceOption[]>> }
+  // le boitier a REFUSE la derniere liste envoyee (writeList), et dit pourquoi ; rien n'a change chez lui.
+  // Remis a l'envoi qui attend, jamais garde ; refuse s'il arrive en message retenu (il y resterait).
+  | { fact: typeof FACT.listRefused; list: string; reason: LocalizedText };
 
 /** Sante d'un boitier, en lecture : ce qu'il publie de lui-meme (battement, etat systeme). Chaque champ
  *  est facultatif ; un fait n'en porte que ceux qu'il connait, les autres gardent leur valeur. */
@@ -142,6 +202,8 @@ export type FamilyDecl = {
   boxControls?: readonly BoxControlDecl[];
   /** Fichiers que ses boitiers rendent a la demande ; requestFile() dit comment les demander. */
   boxFiles?: readonly BoxFileDecl[];
+  /** Listes que ses boitiers gardent (programmes horaires...) ; writeList() dit comment les envoyer. */
+  boxLists?: readonly BoxListDecl[];
   read(msg: FamilyMessage): readonly Fact[];
   command(target: CommandTarget, control: string, value: ControlValue | null): FamilyCommand | null;
   /** Deplacer un appareil au rang donne (1 = premier) parmi ceux de son boitier, qui decale les autres.
@@ -149,6 +211,10 @@ export type FamilyDecl = {
   reorder?(target: Required<CommandTarget>, rank: number): FamilyCommand | null;
   /** Reglages d'un appareil (deja verifies contre les champs de son type) -> message au boitier. */
   configure?(target: Required<CommandTarget>, values: Readonly<Record<string, SettingValue>>): FamilyCommand | null;
+  /** Liste ENTIERE d'un `boxLists`, modifiee par l'utilisateur et deja verifiee par le coeur contre son
+   *  schema (types, bornes, nombre d'elements, options connues, champs masques absents) -> message au
+   *  boitier, jamais retenu. Sa reponse revient par read() : fait `list` (enregistree) ou `listRefused`. */
+  writeList?(target: { box: string }, list: string, items: readonly ListItem[]): FamilyCommand | null;
   /** Demande d'un fichier (un `boxFiles`) au boitier -> message ; sa reponse revient par read(), fait `file`. */
   requestFile?(target: { box: string }, file: string): FamilyCommand | null;
   /** Le boitier a ete retire de son compte sur le portail -> ordre de s'oublier (effacer son certificat,
