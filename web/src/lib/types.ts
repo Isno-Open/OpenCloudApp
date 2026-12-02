@@ -50,6 +50,9 @@ export type Boitier = {
   cloudDisabled: boolean;
   firmware: string;      // ex. 0.2.15+cloud
   updateAvailable: boolean;
+  /** installation du firmware en cours (boitier en ligne), avec son avancement en % s'il le donne ;
+   *  null : aucune */
+  installing: { percent: number | null } | null;
   count: number;         // nombre d'appareils
   /** reseau et sante, en lecture seule, tels que le boitier les publie (fait « boitier » de sa famille) */
   wifi?: { ssid: string | null; ip: string | null; rssiDbm: number | null };

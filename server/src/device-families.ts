@@ -5,8 +5,8 @@
 import { SETTING_KIND, TEXT_FORMAT, type LocalizedText, type SettingValue } from "./plugin-contract.js";
 import { asIcon } from "./icons.js";
 import {
-  FAMILY_CONTRACT, CONTROL, FACT, EVENT_LEVEL, DEVICE_SETTING, KIND_PLACE, BOX_FILE_TYPE,
-  type BoxFileDecl, type ControlDecl, type ControlValue, type CommandTarget, type EventLevel, type Fact, type FamilyDecl, type KindDecl, type BoxHealth, type BoxNetwork, type BoxControlDecl, type DeviceSettingField, type DevicesField,
+  FAMILY_CONTRACT, CONTROL, UPDATE_PERCENT_MAX, FACT, EVENT_LEVEL, DEVICE_SETTING, KIND_PLACE, BOX_FILE_TYPE,
+  type BoxFileDecl, type ControlDecl, type ControlValue, type CommandTarget, type EventLevel, type Fact, type FamilyDecl, type KindDecl, type BoxHealth, type BoxNetwork, type UpdateProgress, type BoxControlDecl, type DeviceSettingField, type DevicesField,
 } from "./family-contract.js";
 
 /** Identifiant de famille = champ `firmware` d'un boitier ; racine de topics ; identifiants internes. */
@@ -227,6 +227,8 @@ export type BoxEvent = { at: number; level: EventLevel; code: string; text: Loca
 /** disabled : hors ligne parce que le boitier a coupe le cloud lui-meme (fait presence) ; forgotten :
  *  il a ete oublie sur lui-meme, le relais le retire de son compte */
 export type BoxState = { online: boolean | null; disabled: boolean; forgotten: boolean; firmware: string | null; board: string | null; latest: string | null; trial: boolean | null; previous: string | null;
+  /** installation du firmware en cours, null si aucune (ou boitier hors ligne : plus rien ne la suit) */
+  update: UpdateProgress | null;
   actions: Map<string, boolean>; health: BoxHealth; network: BoxNetwork; devices: Map<string, DeviceState>; events: BoxEvent[];
   /** etats arrives AVANT l'annonce de leur appareil (par appareil, puis par controle), en attente de celle-ci */
   early: Map<string, Map<string, ControlValue>> };
@@ -252,6 +254,14 @@ function valueFits(c: ControlDecl, v: unknown): v is ControlValue {
 }
 
 /** Sante verifiee champ par champ (bornes plausibles), ou null si un champ est faux. */
+/** Installation du firmware : null si aucune en cours, undefined si le fait est mal forme. */
+function asUpdate(v: unknown): UpdateProgress | null | undefined {
+  if (!isObj(v) || typeof v.inProgress !== "boolean") return undefined;
+  if (v.percent !== undefined && !(isNum(v.percent) && v.percent >= 0 && v.percent <= UPDATE_PERCENT_MAX)) return undefined;
+  if (!v.inProgress) return null;
+  return isNum(v.percent) ? { inProgress: true, percent: Math.round(v.percent) } : { inProgress: true };
+}
+
 function asHealth(v: unknown): BoxHealth | null {
   if (!isObj(v)) return null;
   const out: BoxHealth = {};
@@ -313,7 +323,7 @@ export function applyFacts(f: FamilyDecl, box: string, facts: unknown, now: numb
   const refused: string[] = [];
   if (!Array.isArray(facts)) return ["read() n'a pas rendu une liste"];
   let s = boxes.get(key(f.id, box));
-  if (!s) { s = { online: null, disabled: false, forgotten: false, firmware: null, board: null, latest: null, trial: null, previous: null, actions: new Map(), health: {}, network: {}, devices: new Map(), early: new Map(), events: [] }; boxes.set(key(f.id, box), s); }
+  if (!s) { s = { online: null, disabled: false, forgotten: false, firmware: null, board: null, latest: null, trial: null, previous: null, update: null, actions: new Map(), health: {}, network: {}, devices: new Map(), early: new Map(), events: [] }; boxes.set(key(f.id, box), s); }
   for (const x of facts) {
     if (!isObj(x)) { refused.push("fait : objet attendu"); continue; }
     switch (x.fact) {
@@ -322,6 +332,7 @@ export function applyFacts(f: FamilyDecl, box: string, facts: unknown, now: numb
         s.online = x.online;
         s.disabled = !x.online && x.disabled === true;    // en ligne : le cloud est forcement actif
         s.forgotten = !x.online && x.forgotten === true;  // de meme : en ligne, il n'est pas oublie
+        if (!x.online) s.update = null;                   // injoignable : une installation n'est plus suivie
         break;
       case FACT.device: {
         // type vide : le boitier n'en declare aucun (appareil montre inconnu, et dit tel quel)
@@ -398,6 +409,7 @@ export function applyFacts(f: FamilyDecl, box: string, facts: unknown, now: numb
         if (x.network !== undefined) { const n = asNetwork(x.network); if (n) s.network = { ...s.network, ...n }; else refused.push("boitier : reseau invalide"); }
         if (x.trial !== undefined) { if (typeof x.trial === "boolean") s.trial = x.trial; else refused.push("boitier : essai booleen"); }
         if (x.previous !== undefined) { if (typeof x.previous === "string" && x.previous.length <= 64) s.previous = x.previous || null; else refused.push("boitier : version precedente invalide"); }
+        if (x.update !== undefined) { const u = asUpdate(x.update); if (u !== undefined) s.update = u; else refused.push(`boitier : installation en cours (inProgress) et avancement 0..${UPDATE_PERCENT_MAX}`); }
         if (x.actions !== undefined) {
           if (!isObj(x.actions)) refused.push("boitier : actions en objet");
           else for (const [id, on] of Object.entries(x.actions)) {

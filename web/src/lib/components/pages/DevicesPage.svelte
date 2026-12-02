@@ -85,7 +85,7 @@
         <span class="grp-name">{b.name}</span>
         {#if b.cloudDisabled}<span class="grp-seen" data-cloud-off>{s.presence(false, true)}</span>{/if}
         {#if !b.online && b.lastSeenAt !== null}<span class="grp-seen">{s.lastSeen(relativeTime(b.lastSeenAt, data.now, data.lang))}</span>{/if}
-        {#if b.updateAvailable}<span class="pill upd">{s.updAvail}</span>{/if}
+        {#if b.installing}<span class="pill upd" data-installing>{s.installing(b.installing.percent)}</span>{:else if b.updateAvailable}<span class="pill upd">{s.updAvail}</span>{/if}
         <span class="grp-sub">{covers.length} {s.devicesWord}</span>
         <span style="flex:1"></span>
         <a class="gear" href={appareilHref(b.id, data.lang)} title={s.configure} aria-label={`${s.configure} ${b.name}`}><GearIcon /></a>

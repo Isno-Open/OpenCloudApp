@@ -14,6 +14,7 @@
   import DeviceCard from '#lib/components/devices/DeviceCard.svelte';
   import DeviceList from '#lib/components/devices/DeviceList.svelte';
   import { relativeTime } from '#lib/time.ts';
+  import { invalidateAll } from '$app/navigation';
 
   interface Props { boitier: Boitier; appareils: readonly Appareil[]; lang: Lang; now: number; }
   const { boitier: b, appareils, lang, now }: Props = $props();
@@ -26,7 +27,30 @@
     asking = null;
     const r = await postJson('/api/cmd', { device_id: b.id, control: id }, s.actionError, ignoreBody);
     actionMsg = r.ok ? s.actionSent : s.actionError;
+    if (r.ok) watchUntil = Date.now() + WATCH_MS;
   }
+
+  // Le portail ne pousse pas l'etat des boitiers : la page le relit tant qu'une installation est en
+  // cours, puis WATCH_MS encore apres l'avoir vue (le boitier annonce la fin AVANT de redemarrer : la
+  // nouvelle version n'arrive qu'ensuite), et WATCH_MS apres une action lancee d'ici. Valable aussi pour
+  // une installation lancee de HA ou du boitier. Elle s'arrete seule : une page laissee ouverte
+  // n'interroge pas le serveur pour rien.
+  const POLL_MS = 3000, WATCH_MS = 3 * 60 * 1000;
+  let watchUntil = $state(0);   // pose par une action lancee d'ici
+  let seenUntil = 0;            // prolonge a chaque installation vue (pas reactif : relu par le minuteur)
+  const watching = (): boolean => {
+    if (b.installing) seenUntil = Date.now() + WATCH_MS;
+    return !!b.installing || Math.max(watchUntil, seenUntil) > Date.now();
+  };
+  $effect(() => {
+    void watchUntil;
+    if (!watching()) return;
+    const timer = setInterval(() => {
+      if (!watching()) { clearInterval(timer); return; }
+      void invalidateAll();
+    }, POLL_MS);
+    return () => clearInterval(timer);
+  });
 
   // fichier du boitier (sa sauvegarde) : demande au boitier par le portail, qui le remet sans le garder ;
   // l'erreur s'affiche dans la page (le lien direct telechargerait le message d'erreur comme fichier)
@@ -122,10 +146,15 @@
       {#if b.broker}<KeyValue label={s.localBroker} value={b.broker} mono />{/if}
       {#if b.memory}<KeyValue label={s.memory} value={s.memoryValue(b.memory.free, b.memory.min)} />{/if}
       {#if b.radios}<KeyValue label={s.radios} value={b.radios} />{/if}
-      <KeyValue label={s.firmware}><span style={b.updateAvailable ? 'color:var(--warn)' : undefined}>{b.updateAvailable ? s.updateAvailable : s.upToDate}</span></KeyValue>
+      {#if b.installing}
+        <KeyValue label={s.firmware}><span role="status" data-installing>{s.installing(b.installing.percent)}</span></KeyValue>
+      {:else}
+        <KeyValue label={s.firmware}><span style={b.updateAvailable ? 'color:var(--warn)' : undefined}>{b.updateAvailable ? s.updateAvailable : s.upToDate}</span></KeyValue>
+      {/if}
       {#if b.trial}<KeyValue label={s.state} value={s.onTrial} />{/if}
       {#if b.previous}<KeyValue label={s.previousVersion} value={b.previous} mono />{/if}
-      {#if b.actions?.length}<div class="panel-actions">
+      <!-- pendant une installation, le boitier ne prend pas d'autre action : l'etat les remplace -->
+      {#if b.actions?.length && !b.installing}<div class="panel-actions">
       {#each b.actions ?? [] as act (act.id)}
         <div class="box-action" data-box-action={act.id}>
           {#if asking === act.id}

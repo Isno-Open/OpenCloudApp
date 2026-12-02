@@ -3,7 +3,7 @@
 // (device-families.ts). La famille d'un boitier est celle qu'il a declaree a l'enrolement (firmware).
 import { listDevices, countDevices, findDevice, getAccount } from '@opencloudapp/core/store.js';
 import { deviceOnline } from '@opencloudapp/core/mqtt.js';
-import { familyById, boxState, compareDevices, type DeviceState } from '@opencloudapp/core/device-families.js';
+import { familyById, boxState, compareDevices, type DeviceState, type BoxState } from '@opencloudapp/core/device-families.js';
 import { KIND_PLACE } from '@opencloudapp/core/family-contract.js';
 import { isNewerVersion } from '@opencloudapp/core/version.js';
 import type { Appareil, Boitier, Account } from '#lib/types.ts';
@@ -21,11 +21,17 @@ const countHome = (firmware: string, devices: ReadonlyMap<string, DeviceState> |
   return [...(devices?.values() ?? [])].filter((d) => fam?.kinds.find((k) => k.id === d.kind)?.place !== KIND_PLACE.box).length;
 };
 
+/** L'installation en cours d'un boitier, telle que sa famille la rapporte ; un boitier injoignable n'en
+ *  suit plus aucune (elle s'est terminee ou a echoue sans qu'on le voie). */
+export const installingOf = (st: BoxState | null, online: boolean): Boitier['installing'] =>
+  online && st?.update?.inProgress ? { percent: st.update.percent ?? null } : null;
+
 const boitierOf = (d: { deviceId: string; name: string; firmware: string; lastSeenAt?: number | null }): Boitier => {
   const st = boxState(d.firmware, d.deviceId);
   return {
     id: d.deviceId, familyKnown: !!familyById(d.firmware), reorderable: !!familyById(d.firmware)?.reorder, name: d.name, firmware: st?.firmware ?? d.firmware,
     online: deviceOnline(d.firmware, d.deviceId), cloudDisabled: st?.disabled === true, updateAvailable: !!st?.latest && !!st.firmware && isNewerVersion(st.latest, st.firmware),
+    installing: installingOf(st, deviceOnline(d.firmware, d.deviceId)),
     count: countHome(d.firmware, st?.devices), lastSeenAt: d.lastSeenAt ?? null,
     ...(st ? {
       wifi: { ssid: st.network.ssid ?? null, ip: st.network.ip ?? null, rssiDbm: st.health.rssiDbm ?? null },

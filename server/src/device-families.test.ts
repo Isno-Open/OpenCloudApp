@@ -1,7 +1,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { CONTROL, FACT, EVENT_LEVEL, FAMILY_CONTRACT, BOX_FILE_TYPE, type FamilyDecl, type FamilyMessage, type Fact } from "./family-contract.js";
-import { asFamily, registerDeviceFamily, clearDeviceFamilies, applyMessage, applyFacts, buildCommand, boxState, familyById, onFamilyRegistered, buildFileRequest, awaitBoxFile, BOX_FILE_MAX, buildUnpair, buildBoxName } from "./device-families.js";
+import { CONTROL, FACT, EVENT_LEVEL, FAMILY_CONTRACT, BOX_FILE_TYPE, UPDATE_PERCENT_MAX, type FamilyDecl, type FamilyMessage, type Fact } from "./family-contract.js";
+import { asFamily, registerDeviceFamily, clearDeviceFamilies, applyMessage, applyFacts, buildCommand, boxState, familyById, onFamilyRegistered, buildFileRequest, awaitBoxFile, BOX_FILE_MAX, buildUnpair, buildBoxName, type BoxState } from "./device-families.js";
 import { isLiveActivity, isSettled } from "./mqtt.js";
 
 // Petite famille de test : « store » publie `<boitier>/en_ligne` et `<boitier>/store/<id>/{type,pos,etat}` ;
@@ -114,6 +114,36 @@ test("action du boitier entier : declaree par la famille, et seulement quand le 
   applyMessage("test-famille/b1/maj_dispo", "0", true, 1);
   assert.ok("error" in buildCommand(f, { box: "b1" }, "maj", null), "plus possible : refusee");
   assert.ok("error" in buildCommand(f, { box: "b1" }, "effacer", null), "non declaree : refusee");
+});
+
+test("installation en cours : suivie avec son avancement, finie quand le boitier le dit ou devient injoignable", () => {
+  // une famille qui rapporte l'installation comme le fait OpenProfalux (update/state)
+  registerDeviceFamily({ ...STORE, read: ({ path, payload }: FamilyMessage): readonly Fact[] => {
+    if (path === "installe") { const [on, pct] = payload.split(","); return [{ fact: FACT.box, update: { inProgress: on === "1", ...(pct ? { percent: Number(pct) } : {}) } }]; }
+    if (path === "presence") return [{ fact: FACT.presence, online: payload === "1" }];
+    if (path === "vieux") return [{ fact: FACT.box, firmware: "0.2.19" }];
+    return STORE.read({ box: "b1", path, payload, retained: true });
+  } });
+  const st = (): BoxState => boxState("famille-test", "b1")!;
+  // un ancien greffon, qui ne connait pas le champ : accepte, rien n'est en cours
+  assert.deepEqual(applyMessage("test-famille/b1/vieux", "", true, 1)!.refused, []);
+  assert.equal(st().update, null);
+  assert.deepEqual(applyMessage("test-famille/b1/installe", "1,35", false, 1)!.refused, []);
+  assert.deepEqual(st().update, { inProgress: true, percent: 35 });
+  applyMessage("test-famille/b1/installe", "1", false, 1);
+  assert.deepEqual(st().update, { inProgress: true }, "avancement inconnu (verification avant le telechargement)");
+  applyMessage("test-famille/b1/installe", "1,100", false, 1);
+  assert.deepEqual(st().update, { inProgress: true, percent: UPDATE_PERCENT_MAX });
+  applyMessage("test-famille/b1/installe", "0", false, 1);
+  assert.equal(st().update, null, "terminee, annoncee par le boitier avant son redemarrage");
+  // hors bornes : refuse, l'etat precedent reste
+  applyMessage("test-famille/b1/installe", "1,20", false, 1);
+  assert.equal(applyMessage("test-famille/b1/installe", "1,101", false, 1)!.refused.length, 1);
+  assert.equal(applyMessage("test-famille/b1/installe", "1,-1", false, 1)!.refused.length, 1);
+  assert.deepEqual(st().update, { inProgress: true, percent: 20 });
+  // injoignable en pleine installation : plus suivie
+  applyMessage("test-famille/b1/presence", "0", true, 1);
+  assert.equal(st().update, null);
 });
 
 test("actions du boitier : declaration verifiee, action non declaree refusee dans un fait", () => {
