@@ -16,13 +16,14 @@ export type ListCheck = (typeof LIST_CHECK)[keyof typeof LIST_CHECK];
 
 /** Issue d'un envoi de liste (device-families.ts sendBoxList), DECIDEE une fois par le serveur : la
  *  route la rend telle quelle (`outcome`), et l'editeur du navigateur l'affiche sans la rededuire. */
-export const LIST_SEND = { saved: "saved", refused: "refused", invalid: "invalid", offline: "offline", noAnswer: "noAnswer", relayDown: "relayDown" } as const;
+export const LIST_SEND = { saved: "saved", refused: "refused", invalid: "invalid", offline: "offline", noAnswer: "noAnswer", relayDown: "relayDown", busy: "busy" } as const;
 export type ListSendOutcome = (typeof LIST_SEND)[keyof typeof LIST_SEND];
 export type ListSendResult =
   | { outcome: typeof LIST_SEND.saved }
   | { outcome: typeof LIST_SEND.refused; reason: LocalizedText }
   | { outcome: typeof LIST_SEND.invalid; error: string }
-  | { outcome: typeof LIST_SEND.offline | typeof LIST_SEND.noAnswer | typeof LIST_SEND.relayDown };
+  // busy : un autre envoi de la meme liste attend encore la reponse du boitier
+  | { outcome: typeof LIST_SEND.offline | typeof LIST_SEND.noAnswer | typeof LIST_SEND.relayDown | typeof LIST_SEND.busy };
 export const isListSendOutcome = (v: unknown): v is ListSendOutcome => Object.values(LIST_SEND).some((o) => o === v);
 
 /** Options des choix sans options fixes, par cle de champ, telles que le boitier les a donnees. */

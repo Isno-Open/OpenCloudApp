@@ -79,8 +79,6 @@ test("listes : declaration verifiee (natures, visibilite, interrupteur, valeurs 
   assert.throws(() => asFamily(withList({ ...HORAIRES, defaults: { time: "25:00" } })), /par defaut refusee/);
   assert.throws(() => asFamily(withList({ ...HORAIRES, defaults: { order: "ouvrir" } })), /par defaut refusee/);
   assert.throws(() => asFamily(withList({ ...HORAIRES, defaults: { days: 128 } })), /par defaut refusee/);
-  // une liste n'a pas l'identifiant d'un type (meme ancre d'onglet)
-  assert.throws(() => asFamily(withList({ ...HORAIRES, id: "volet" })), /identifiant d'un type/);
 });
 
 test("listes : lues des faits, options du boitier gardees, refusees ENTIERES si un element sort du schema", () => {
@@ -180,6 +178,13 @@ test("envoi de bout en bout (chemin de la route) : liste fausse jamais publiee ;
   assert.deepEqual(boxState("famille-horaires", "b1")!.lists.get("horaires")!.items, next);
   // un refus RETENU sur le broker n'est pas une reponse (il y resterait et se rejouerait)
   assert.equal((await sendBoxList(f, "b1", "horaires", [PROG], io(() => applyMessage("fh/b1/horaires/refus", "vieux", true, 1)))).outcome, LIST_SEND.noAnswer);
+  // deux envois de la meme liste : le second est refuse tant que le premier attend (la reponse du
+  // boitier ne dit pas a quel envoi elle repond)
+  let release: () => void = () => undefined;
+  const first = sendBoxList(f, "b1", "horaires", next, { online: true, timeoutMs: 1000, publish: () => { release = () => publishBox(next); } });
+  assert.equal((await sendBoxList(f, "b1", "horaires", [PROG], io(null))).outcome, LIST_SEND.busy);
+  release();
+  assert.equal((await first).outcome, LIST_SEND.saved);
   // relais indisponible
   const down = await sendBoxList(f, "b1", "horaires", [PROG], { online: true, timeoutMs: 50, publish: () => { throw new Error("relais"); } });
   assert.equal(down.outcome, LIST_SEND.relayDown);

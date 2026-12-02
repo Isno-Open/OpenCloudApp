@@ -272,8 +272,6 @@ export function asFamily(v: unknown): FamilyDecl {
   const boxLists = v.boxLists === undefined ? [] : Array.isArray(v.boxLists) ? v.boxLists.map((x) => asBoxList(x, id)) : null;
   if (!boxLists) throw new Error(`famille ${id} : listes du boitier en liste`);
   if (new Set(boxLists.map((x) => x.id)).size !== boxLists.length) throw new Error(`famille ${id} : deux listes du boitier ont le meme identifiant`);
-  // une liste a son onglet sur la page du boitier, comme un groupe de types : ancres distinctes
-  for (const l of boxLists) if (kinds.some((k) => k.id === l.id)) throw new Error(`famille ${id} : la liste « ${l.id} » porte l'identifiant d'un type`);
   const writeList = v.writeList;
   if (writeList !== undefined && typeof writeList !== "function") throw new Error(`famille ${id} : writeList() doit etre une fonction`);
   if (boxLists.length && typeof writeList !== "function") throw new Error(`famille ${id} : des listes du boitier sans writeList()`);
@@ -723,15 +721,24 @@ export function buildListWrite(f: FamilyDecl, box: string, list: string, items: 
 export async function sendBoxList(f: FamilyDecl, box: string, list: string, items: unknown,
   io: { online: boolean; publish: (topic: string, payload: string, retain: boolean) => void; timeoutMs: number }): Promise<ListSendResult> {
   if (!io.online) return { outcome: LIST_SEND.offline };
+  // UN envoi a la fois par liste d'un boitier : sa reponse ne dit pas a quel envoi elle repond, un
+  // second envoi en attente prendrait pour lui la reponse au premier
+  const k = listKey(f.id, box, list);
+  if (listSending.has(k)) return { outcome: LIST_SEND.busy };
   const r = buildListWrite(f, box, list, items);
   if ("error" in r) return { outcome: LIST_SEND.invalid, error: r.error };
-  // s'inscrire AVANT de publier : la reponse peut arriver aussitot
-  const answer = awaitListAnswer(f.id, box, list, io.timeoutMs);
-  try { io.publish(r.topic, r.payload, r.retain); } catch { return { outcome: LIST_SEND.relayDown }; }
-  const a = await answer;
-  if (a === null) return { outcome: LIST_SEND.noAnswer };
-  return a.answer === LIST_ANSWER.saved ? { outcome: LIST_SEND.saved } : { outcome: LIST_SEND.refused, reason: a.reason };
+  listSending.add(k);
+  try {
+    // s'inscrire AVANT de publier : la reponse peut arriver aussitot
+    const answer = awaitListAnswer(f.id, box, list, io.timeoutMs);
+    try { io.publish(r.topic, r.payload, r.retain); } catch { return { outcome: LIST_SEND.relayDown }; }
+    const a = await answer;
+    if (a === null) return { outcome: LIST_SEND.noAnswer };
+    return a.answer === LIST_ANSWER.saved ? { outcome: LIST_SEND.saved } : { outcome: LIST_SEND.refused, reason: a.reason };
+  } finally { listSending.delete(k); }
 }
+/** Listes dont un envoi attend la reponse du boitier (cle famille/boitier/liste). */
+const listSending = new Set<string>();
 
 /** Ordre de s'oublier, pour un boitier retire de son compte : traduit par la famille, borne au boitier
  *  comme une commande, et TOUJOURS retenu (un boitier hors ligne le recoit a sa reconnexion). null : la

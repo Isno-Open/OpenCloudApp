@@ -79,6 +79,9 @@
   }
 
   const TAB = { cfg: 'cfg', devices: 'devices', manage: 'manage' } as const;
+  // ancre de l'onglet d'une liste : prefixee par un signe qu'aucun identifiant de type ne porte, pour ne
+  // jamais tomber sur un onglet fixe ni sur celui d'un groupe d'appareils
+  const listTab = (id: string): string => `liste:${id}`;
   let tab = $state<string>(TAB.cfg);
   // appareils que la famille range sur la page du boitier : un onglet par groupe (ex. Telecommandes),
   // dans l'ordre ou ils apparaissent
@@ -115,11 +118,11 @@
 </script>
 
 <SubTabs label={s.tabConfig} bind:current={tab} items={[{ id: TAB.cfg, label: s.tabConfig }, { id: TAB.devices, label: s.tabDevices }, ...groups.map((g) => ({ id: g.id, label: g.label })),
-  ...(b.lists ?? []).map((l) => ({ id: l.id, label: l.label[lang] })), { id: TAB.manage, label: s.tabManage }]} />
+  ...(b.lists ?? []).map((l) => ({ id: listTab(l.id), label: l.label[lang] })), { id: TAB.manage, label: s.tabManage }]} />
 
 <!-- les listes que le boitier garde (programmes horaires...), dessinees depuis le schema de sa famille -->
 {#each b.lists ?? [] as l (l.id)}
-  <div class="subpanel" data-panel={l.id} hidden={tab !== l.id}>
+  <div class="subpanel" data-panel={listTab(l.id)} hidden={tab !== listTab(l.id)}>
     <BoxListEditor list={l} boxId={b.id} online={b.online} {lang} />
   </div>
 {/each}

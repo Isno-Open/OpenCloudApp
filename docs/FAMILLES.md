@@ -92,7 +92,7 @@ boîtier » / « Annuler les changements ». Chaque liste a son onglet sur la pa
 
 ```ts
 boxLists: [{
-  id: "horaires",                                   // ancre de l'onglet ; distinct des types (kinds)
+  id: "horaires",                                   // identifiant (l'onglet est `#liste:horaires`)
   label: { fr: "Horaires", en: "Schedules" },       // nom de l'onglet
   hint: { fr: "Le boîtier ouvre et ferme…", en: "…" },   // phrase en tête de l'onglet (facultative)
   addLabel: { fr: "Ajouter un programme", en: "Add a schedule" },
@@ -155,7 +155,9 @@ liste refusée n'atteint jamais le plugin. `writeList` la traduit en un message,
 attend ensuite au plus 20 s la réponse du boîtier : sa liste republiée (fait `list`), et l'éditeur dit
 « Enregistré par le boîtier », ou un refus (fait `listRefused`, non retenu, avec sa raison en français
 et en anglais), affiché tel quel. Tant que le boîtier n'a pas publié la liste, l'envoi est refusé.
-Hors ligne, la liste reste lisible, sans se modifier.
+Un seul envoi d'une même liste attend à la fois : la réponse du boîtier ne dit pas à quel envoi elle
+répond, un second envoi est donc refusé tant que le premier attend. Hors ligne, la liste reste
+lisible, sans se modifier.
 
 `writeList` n'apparaît pas dans la famille que le registre rend : le portail ne l'appelle que par sa
 vérification (`device-families.ts`, `buildListWrite`).

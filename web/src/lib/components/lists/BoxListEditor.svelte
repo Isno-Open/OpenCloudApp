@@ -148,6 +148,7 @@
       case LIST_SEND.noAnswer: step = STEP.failed; message = s.listNoAnswer; return;
       case LIST_SEND.invalid: step = STEP.failed; message = s.listInvalid(r.error); return;
       case LIST_SEND.offline: step = STEP.failed; message = s.listOfflineTitle; return;
+      case LIST_SEND.busy: step = STEP.failed; message = s.listBusy; return;
       default: step = STEP.failed; message = s.listSendError;
     }
   }

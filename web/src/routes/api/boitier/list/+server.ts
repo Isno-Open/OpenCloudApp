@@ -31,5 +31,6 @@ export const POST: RequestHandler = async ({ request }) => {
     case LIST_SEND.offline: return json(409, { outcome: r.outcome, error: 'carte hors ligne' });
     case LIST_SEND.noAnswer: return json(504, { outcome: r.outcome, error: 'la carte n’a pas répondu' });
     case LIST_SEND.relayDown: return json(503, { outcome: r.outcome, error: 'relais indisponible' });
+    case LIST_SEND.busy: return json(409, { outcome: r.outcome, error: 'un autre envoi attend la réponse de la carte' });
   }
 };
