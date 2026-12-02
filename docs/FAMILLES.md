@@ -48,10 +48,17 @@ le plugin rend une liste de faits, que le cœur vérifie avant de les appliquer 
 | `presence` | en ligne ou non ; `disabled` : hors ligne parce que le boîtier a coupé lui-même le cloud (et l'a annoncé) ; `forgotten` : le boîtier a été oublié sur lui-même (certificat effacé) | pastille, commandes actives ou grisées, « vu il y a », « cloud désactivé sur le boîtier » ; un boîtier oublié est retiré de son compte |
 | `device` | appareil vu : identifiant, type (`kinds`), nom, contrôles masqués ou renommés | la carte de l'appareil |
 | `state` | valeurs de l'appareil, par contrôle | l'état sur la carte |
-| `box` | version du firmware, dernière version disponible | page boîtier, bouton de mise à jour |
+| `box` | version du firmware, dernière version disponible ; `update` : installation en cours (`inProgress`) et son avancement (`percent`, de 0 à 100, facultatif) | page boîtier, bouton de mise à jour, « Installation en cours, N % » à sa place |
 | `event` | niveau (info ou alerte), code, texte FR et EN, appareil éventuel | notifications, journal |
 | `gone` | appareil retiré du boîtier | sa carte disparaît |
 | `file` | fichier demandé au boîtier (`boxFiles`) et son contenu | téléchargement, jamais gardé |
+
+**Installation en cours.** Une famille dont le firmware publie l'avancement d'une mise à jour le rend
+dans `update` : `{ inProgress: true, percent: 35 }` pendant l'installation, `{ inProgress: false }`
+quand elle se termine (le boîtier le dit avant de redémarrer) ou échoue. Le portail montre alors
+l'état à la place des actions du boîtier, et relit la page toutes les 3 s tant qu'elle dure. Un
+boîtier qui devient injoignable n'a plus d'installation suivie. Le champ est facultatif : un greffon
+qui ne le connaît pas reste accepté, et le portail n'affiche rien de plus.
 
 ### Commander : `command(target, control, value)`
 

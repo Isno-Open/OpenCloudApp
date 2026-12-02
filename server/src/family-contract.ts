@@ -88,6 +88,9 @@ export type Fact =
   | { fact: typeof FACT.box; firmware?: string; latest?: string; board?: string; health?: BoxHealth; network?: BoxNetwork;
       // version installee encore en essai (pas validee) ; version precedente gardee par le boitier
       trial?: boolean; previous?: string;
+      // installation du firmware en cours sur le boitier (lancee du portail, de HA ou du boitier) ;
+      // inProgress faux : aucune, le portail revient a l'etat normal
+      update?: UpdateProgress;
       // actions du boitier entier (boxControls) possibles maintenant, par identifiant ; un fait partiel
       // ne touche que celles qu'il nomme
       actions?: Readonly<Record<string, boolean>> }
@@ -101,6 +104,11 @@ export type Fact =
 
 /** Sante d'un boitier, en lecture : ce qu'il publie de lui-meme (battement, etat systeme). Chaque champ
  *  est facultatif ; un fait n'en porte que ceux qu'il connait, les autres gardent leur valeur. */
+/** Plus haut avancement d'une installation : l'image est entierement ecrite. */
+export const UPDATE_PERCENT_MAX = 100;
+/** Installation du firmware sur le boitier : en cours ou non, et son avancement (0..UPDATE_PERCENT_MAX)
+ *  quand le boitier le connait. */
+export type UpdateProgress = { inProgress: boolean; percent?: number };
 export type BoxHealth = { rssiDbm?: number; uptimeS?: number; freeHeap?: number; minFreeHeap?: number; lastReset?: LocalizedText };
 /** Reseau d'un boitier, pour information seulement (on ne coupe pas a distance le lien qui le relie) :
  *  le Wi-Fi rejoint, son adresse, le broker local (sans identifiants). */
