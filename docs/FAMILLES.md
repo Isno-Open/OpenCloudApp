@@ -155,7 +155,8 @@ liste refusée n'atteint jamais le plugin. `writeList` la traduit en un message,
 attend ensuite au plus 20 s la réponse du boîtier : sa liste republiée (fait `list`), et l'éditeur dit
 « Enregistré par le boîtier », ou un refus (fait `listRefused`, non retenu, avec sa raison en français
 et en anglais), affiché tel quel. Tant que le boîtier n'a pas publié la liste, l'envoi est refusé.
-Un seul envoi d'une même liste attend à la fois : la réponse du boîtier ne dit pas à quel envoi elle
+Une liste retenue que le broker rejoue pendant l'attente (le relais s'est reconnecté) met l'état à jour
+mais ne vaut pas réponse : seule une publication du moment confirme l'envoi. Un seul envoi d'une même liste attend à la fois : la réponse du boîtier ne dit pas à quel envoi elle
 répond, un second envoi est donc refusé tant que le premier attend. Hors ligne, la liste reste
 lisible, sans se modifier.
 

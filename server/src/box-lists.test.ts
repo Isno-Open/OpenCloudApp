@@ -48,8 +48,9 @@ const FAM: FamilyDecl = {
 };
 
 const PROG = { enabled: true, device: "salon", order: ORDER.open, time: "07:30", days: WEEKDAY_PRESET.week, vary: true };
-const publishBox = (items: unknown[], devices = ["salon", "chambre"]): string[] =>
-  applyMessage("fh/b1/horaires", JSON.stringify({ items, devices }), true, 1)?.refused ?? ["aucune famille"];
+/** Le boitier publie sa liste ; `retained` : rejouee par le broker (abonnement, reconnexion du relais). */
+const publishBox = (items: unknown[], devices = ["salon", "chambre"], retained = true): string[] =>
+  applyMessage("fh/b1/horaires", JSON.stringify({ items, devices }), retained, 1)?.refused ?? ["aucune famille"];
 
 beforeEach(() => { clearDeviceFamilies(); written = []; });
 
@@ -169,7 +170,10 @@ test("envoi de bout en bout (chemin de la route) : liste fausse jamais publiee ;
   assert.equal(published.length, 0);
   // le boitier republie sa liste : enregistree, et la liste gardee est la SIENNE
   const next = [{ ...PROG, time: "08:00" }];
-  const saved = await sendBoxList(f, "b1", "horaires", next, io(() => publishBox(next)));
+  // la liste RETENUE rejouee pendant l'attente (reconnexion du relais) met l'etat a jour sans repondre
+  const replayed = await sendBoxList(f, "b1", "horaires", next, io(() => publishBox([PROG])));
+  assert.equal(replayed.outcome, LIST_SEND.noAnswer);
+  const saved = await sendBoxList(f, "b1", "horaires", next, io(() => publishBox(next, undefined, false)));
   assert.equal(saved.outcome, LIST_SEND.saved);
   assert.deepEqual(boxState("famille-horaires", "b1")!.lists.get("horaires")!.items, next);
   // le boitier refuse : la raison revient, la liste gardee ne change pas
@@ -181,7 +185,7 @@ test("envoi de bout en bout (chemin de la route) : liste fausse jamais publiee ;
   // deux envois de la meme liste : le second est refuse tant que le premier attend (la reponse du
   // boitier ne dit pas a quel envoi elle repond)
   let release: () => void = () => undefined;
-  const first = sendBoxList(f, "b1", "horaires", next, { online: true, timeoutMs: 1000, publish: () => { release = () => publishBox(next); } });
+  const first = sendBoxList(f, "b1", "horaires", next, { online: true, timeoutMs: 1000, publish: () => { release = () => publishBox(next, undefined, false); } });
   assert.equal((await sendBoxList(f, "b1", "horaires", [PROG], io(null))).outcome, LIST_SEND.busy);
   release();
   assert.equal((await first).outcome, LIST_SEND.saved);

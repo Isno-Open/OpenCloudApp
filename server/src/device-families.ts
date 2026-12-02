@@ -433,7 +433,8 @@ export function awaitBoxFile(family: string, box: string, file: string, timeoutM
 export const LIST_ANSWER = { saved: "saved", refused: "refused" } as const;
 export type ListAnswer = { answer: typeof LIST_ANSWER.saved } | { answer: typeof LIST_ANSWER.refused; reason: LocalizedText };
 type ListWaiter = (a: ListAnswer) => void;
-const listWaiters = new Map<string, ListWaiter[]>();
+/** L'envoi qui attend, par liste : UN au plus (sendBoxList refuse un second envoi tant qu'il attend). */
+const listWaiters = new Map<string, ListWaiter>();
 const listKey = (family: string, box: string, list: string): string => `${family}/${box}/${list}`;
 
 /** Attendre la reponse du boitier a l'envoi de la liste `list`, au plus `timeoutMs` : la reponse, ou
@@ -442,20 +443,17 @@ const listKey = (family: string, box: string, list: string): string => `${family
 function awaitListAnswer(family: string, box: string, list: string, timeoutMs: number): Promise<ListAnswer | null> {
   return new Promise((resolve) => {
     const k = listKey(family, box, list);
-    const timer = setTimeout(() => {
-      const rest = (listWaiters.get(k) ?? []).filter((w) => w !== done);
-      if (rest.length) listWaiters.set(k, rest); else listWaiters.delete(k);
-      resolve(null);
-    }, timeoutMs);
+    const timer = setTimeout(() => { if (listWaiters.get(k) === done) listWaiters.delete(k); resolve(null); }, timeoutMs);
     const done: ListWaiter = (a) => { clearTimeout(timer); resolve(a); };
-    listWaiters.set(k, [...(listWaiters.get(k) ?? []), done]);
+    listWaiters.set(k, done);
   });
 }
+/** Remet la reponse du boitier a l'envoi qui l'attend, s'il y en a un, puis l'oublie. */
 function answerList(family: string, box: string, list: string, a: ListAnswer): void {
   const k = listKey(family, box, list);
-  const waiting = listWaiters.get(k) ?? [];
+  const w = listWaiters.get(k);
   listWaiters.delete(k);
-  for (const w of waiting) w(a);
+  w?.(a);
 }
 
 /** Le contenu a-t-il la forme de son type ? (un JSON qui ne se lit pas n'est pas une sauvegarde) */
@@ -614,7 +612,9 @@ export function applyFacts(f: FamilyDecl, box: string, facts: unknown, now: numb
           items = r.items;
         }
         s.lists.set(decl.id, { items, options });
-        if (x.items !== undefined) answerList(f.id, box, decl.id, { answer: LIST_ANSWER.saved });
+        // une liste RETENUE rejouee par le broker (reconnexion du relais) met l'etat a jour, mais ne repond
+        // pas a l'envoi en cours : seule une publication du moment le confirme
+        if (x.items !== undefined && !retained) answerList(f.id, box, decl.id, { answer: LIST_ANSWER.saved });
         break;
       }
       case FACT.listRefused: {
@@ -732,7 +732,7 @@ export async function sendBoxList(f: FamilyDecl, box: string, list: string, item
   try {
     // s'inscrire AVANT de publier : la reponse peut arriver aussitot
     const answer = awaitListAnswer(f.id, box, list, io.timeoutMs);
-    try { io.publish(r.topic, r.payload, r.retain); } catch { return { outcome: LIST_SEND.relayDown }; }
+    try { io.publish(r.topic, r.payload, r.retain); } catch { listWaiters.delete(k); return { outcome: LIST_SEND.relayDown }; }
     const a = await answer;
     if (a === null) return { outcome: LIST_SEND.noAnswer };
     return a.answer === LIST_ANSWER.saved ? { outcome: LIST_SEND.saved } : { outcome: LIST_SEND.refused, reason: a.reason };
