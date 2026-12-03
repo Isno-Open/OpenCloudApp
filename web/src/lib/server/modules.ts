@@ -66,7 +66,8 @@ export async function devicePanels(account: string, lang: Lang, boxId: string): 
           data.values = await p.load(ctx);
           data.blocks = p.view ? [...await p.view(ctx)] : [];
           const badge = p.badge ? await p.badge(ctx) : null;
-          if (badge) slot.badges.push(badge);
+          // deux modules peuvent poser le meme mot : il ne s'affiche qu'une fois
+          if (badge && !slot.badges.includes(badge)) slot.badges.push(badge);
         } catch (e) { log(`${p.plugin}/${p.id}`, e); }
       }
       slot.panels.push(data);

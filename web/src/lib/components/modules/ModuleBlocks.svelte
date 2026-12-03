@@ -7,6 +7,7 @@
   import { MODULE_TEXT } from '#lib/module-text.ts';
   import type { Lang } from '#lib/i18n.ts';
   import { invalidateAll } from '$app/navigation';
+  import { page as current } from '$app/state';
 
   interface Props { blocks: readonly Block[]; lang: Lang; page?: { plugin: string; id: string } | undefined; }
   const { blocks, lang, page }: Props = $props();
@@ -26,8 +27,9 @@
     message = typeof said === 'string' && said ? said : r.ok ? m.actionDone : r.error;
     if (r.ok) await invalidateAll();
   }
+  // l'adresse de la page vient de SvelteKit : elle existe aussi au rendu sur le serveur (pas `location`)
   const filterHref = (param: string, value: string): string => {
-    const u = new URL(location.href);
+    const u = new URL(current.url.href);
     if (value) u.searchParams.set(param, value); else u.searchParams.delete(param);
     return `${u.pathname}${u.search}`;
   };

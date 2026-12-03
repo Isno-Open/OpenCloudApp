@@ -22,7 +22,7 @@
       <div class={['dev-row', { open: open === a.id }]} data-row={a.slug}>
         <span class="dev-ico"><IconMark icon={a.kind.icon} label={a.kind.label[lang]} /></span>
         <div class="dev-text">
-          <span class="dev-name"><b>{a.name}</b><span class="pill">{a.kind.label[lang]}</span>{#each modules[a.slug]?.badges ?? [] as badge (badge)}<span class="pill badge">{badge}</span>{/each}</span>
+          <span class="dev-name"><b>{a.name}</b><span class="pill">{a.kind.label[lang]}</span>{#each modules[a.slug]?.badges ?? [] as badge, i (i)}<span class="pill badge">{badge}</span>{/each}</span>
           {#if !a.online}<span class="dev-detail">{s.offline}</span>{/if}
         </div>
         <button type="button" class={['btn', 'sm', { primary: open === a.id }]} aria-expanded={open === a.id} data-edit-toggle

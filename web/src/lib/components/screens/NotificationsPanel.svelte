@@ -31,7 +31,15 @@
     for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
     return out;
   };
-  const registration = async (): Promise<ServiceWorkerRegistration | null> => (await navigator.serviceWorker.getRegistration()) ?? null;
+  /** Attente au plus du service worker : le gabarit l'enregistre au chargement de la page, en parallele de ce
+   *  panneau (premiere visite) ; au-dela, il n'y en a pas (application installable inactive). */
+  const SW_WAIT_MS = 10_000;
+  const registration = async (): Promise<ServiceWorkerRegistration | null> => {
+    const now = await navigator.serviceWorker.getRegistration();
+    if (now) return now;
+    const late = new Promise<null>((done) => setTimeout(() => done(null), SW_WAIT_MS));
+    return Promise.race([navigator.serviceWorker.ready, late]);
+  };
   const topicsOf = (b: unknown): string[] | null => {
     const v = field(b, 'topics');
     return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : null;
