@@ -53,12 +53,12 @@
     <a class="brand" href={shell.nav[0]?.href ?? '/'} aria-label={s.brandAria}><Brand {shell} withWaves /></a>
     <nav class="topnav" aria-label={s.navMain}>
       {#each shell.nav as n (n.href)}
-        <a class={['nav', { active: navActive(n, path) }]} href={n.href} title={n.label}><NavIcon icon={n.icon} /><span>{n.label}</span></a>
+        <a class={['nav', { active: navActive(n, path) }]} href={n.href} title={n.label}><NavIcon icon={n.icon} pluginIcon={n.pluginIcon} /><span>{n.label}</span></a>
       {/each}
       {#if shell.adminNav.length}
         <span class="nav-sep" aria-hidden="true"></span>
         {#each shell.adminNav as n (n.href)}
-          <a class={['nav', { active: navActive(n, path) }]} href={n.href} title={n.label}><NavIcon icon={n.icon} /><span>{n.label}</span></a>
+          <a class={['nav', { active: navActive(n, path) }]} href={n.href} title={n.label}><NavIcon icon={n.icon} pluginIcon={n.pluginIcon} /><span>{n.label}</span></a>
         {/each}
       {/if}
     </nav>
@@ -74,7 +74,7 @@
 <!-- mobile : barre d'onglets en bas -->
 <nav class="tabbar" aria-label={s.navMain}>
   {#each shell.nav as n (n.href)}
-    <a class={['tab', { active: navActive(n, path) }]} href={n.href} onclick={() => { moreOpen = false; }}><NavIcon icon={n.icon} /><span>{n.label}</span></a>
+    <a class={['tab', { active: navActive(n, path) }]} href={n.href} onclick={() => { moreOpen = false; }}><NavIcon icon={n.icon} pluginIcon={n.pluginIcon} /><span>{n.label}</span></a>
   {/each}
   {#if shell.adminNav.length}
     <button class={['tab', { active: adminActive || moreOpen }]} type="button" aria-expanded={moreOpen} aria-controls="moreSheet" onclick={() => { moreOpen = !moreOpen; }}><NavIcon icon={NAV_ICON.more} /><span>{s.navMore}</span></button>
@@ -84,7 +84,7 @@
   <button class="sheet-backdrop" type="button" aria-label={s.menu} onclick={() => { moreOpen = false; }}></button>
   <div class="sheet" id="moreSheet">
     {#each shell.adminNav as n (n.href)}
-      <a class={['sheet-item', { active: navActive(n, path) }]} href={n.href} onclick={() => { moreOpen = false; }}><NavIcon icon={n.icon} /><span>{n.label}</span></a>
+      <a class={['sheet-item', { active: navActive(n, path) }]} href={n.href} onclick={() => { moreOpen = false; }}><NavIcon icon={n.icon} pluginIcon={n.pluginIcon} /><span>{n.label}</span></a>
     {/each}
   </div>
 {/if}

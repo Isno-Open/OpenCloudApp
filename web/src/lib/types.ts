@@ -5,6 +5,7 @@
 import type { KindDecl, ControlValue, BoxListDecl, ListItem } from '@opencloudapp/core/family-contract.js';
 import type { ListOptions } from '@opencloudapp/core/record-list.js';
 import type { SettingValue } from '@opencloudapp/core/plugin-contract.js';
+import type { PanelData } from '#lib/module-view.ts';
 /** Type d'appareil tel que sa FAMILLE le declare (nom, icone, controles de sa carte). */
 export type DeviceKind = KindDecl;
 
@@ -91,3 +92,7 @@ export type Account = {
 /** Une liste du boitier, pour son editeur : le schema que declare sa famille, les elements tels que le
  *  boitier les a publies (null : pas encore), et les options de ses choix qu'il a donnees. */
 export type BoxListView = BoxListDecl & { items: readonly ListItem[] | null; options: ListOptions };
+
+/** Les panneaux de modules d'un boitier, par identifiant d'appareil sur le boitier, et les mots courts poses
+ *  sur la ligne de l'appareil (lib/server/modules.ts devicePanels). */
+export type DeviceModules = Readonly<Record<string, { panels: readonly PanelData[]; badges: readonly string[] }>>;

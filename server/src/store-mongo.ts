@@ -1,6 +1,6 @@
 // Implémentation MongoDB (instance ISNO / à l'échelle). Activée quand MONGO_URL est défini.
 import { MongoClient, type Collection } from "mongodb";
-import { DEVICE_AUTH_STATE, type Account, type Device, type Pairing, type DeviceAuth, type GoogleDevicePin } from "./types.js";
+import { DEVICE_AUTH_STATE, type Account, type Device, type Pairing, type DeviceAuth, type GoogleDevicePin, type PluginDatum, type PushSubscriptionRow } from "./types.js";
 
 const URL = process.env.MONGO_URL ?? "mongodb://mongo:27017";
 const DBNAME = process.env.MONGO_DB ?? "isno_cloud";
@@ -11,6 +11,8 @@ const devices = (): Collection<Device> => client.db(DBNAME).collection<Device>("
 const pairings = (): Collection<PairingRow> => client.db(DBNAME).collection<PairingRow>("pairings");
 const googleDevicePins = (): Collection<GoogleDevicePin> => client.db(DBNAME).collection<GoogleDevicePin>("google_device_pins");
 const deviceAuth = (): Collection<DeviceAuth> => client.db(DBNAME).collection<DeviceAuth>("device_auth");
+const pluginData = (): Collection<PluginDatum> => client.db(DBNAME).collection<PluginDatum>("plugin_data");
+const pushSubs = (): Collection<PushSubscriptionRow> => client.db(DBNAME).collection<PushSubscriptionRow>("push_subscriptions");
 
 export async function init(): Promise<void> {
   await client.connect();
@@ -20,6 +22,10 @@ export async function init(): Promise<void> {
   await googleDevicePins().createIndex({ accountId: 1, applianceId: 1 }, { unique: true });
   await deviceAuth().createIndex({ deviceCode: 1 }, { unique: true });
   await deviceAuth().createIndex({ userCode: 1 }, { unique: true });
+  await pluginData().createIndex({ plugin: 1, account: 1, key: 1 }, { unique: true });
+  await pluginData().createIndex({ plugin: 1, key: 1 });
+  await pushSubs().createIndex({ endpoint: 1 }, { unique: true });
+  await pushSubs().createIndex({ account: 1 });
 }
 const withAdmin = (a: Account | null): Account | null => (a ? {
   ...a, admin: a.admin ?? false, name: a.name ?? null, failedCount: a.failedCount ?? 0, lockedUntil: a.lockedUntil ?? null,
@@ -59,6 +65,9 @@ export async function listAccounts(): Promise<Account[]> {
 export async function removeAccount(id: string): Promise<void> {
   await devices().deleteMany({ accountId: id });
   await googleDevicePins().deleteMany({ accountId: id });
+  // ce que les modules gardent au nom du compte, et ses abonnements aux notifications, partent avec lui
+  await pluginData().deleteMany({ account: id });
+  await pushSubs().deleteMany({ account: id });
   await accounts().deleteOne({ id });
 }
 export async function setAccountPass(id: string, passHash: string): Promise<void> { await accounts().updateOne({ id }, { $set: { passHash } }); }
@@ -125,3 +134,28 @@ export async function markMissingAccounts(source: string, present: readonly stri
   await accounts().updateMany({ source, id: { $nin: [...present] }, missingSince: null }, { $set: { missingSince: now } });
   return accounts().countDocuments({ source, id: { $nin: [...present] } });
 }
+
+// ── Donnees des modules (plugins), par compte (voir store-sqlite.ts) ──
+export async function getPluginData(plugin: string, account: string, key: string): Promise<string | null> {
+  return (await pluginData().findOne({ plugin, account, key }, { projection: { _id: 0 } }))?.value ?? null;
+}
+export async function setPluginData(plugin: string, account: string, key: string, value: string): Promise<void> {
+  await pluginData().updateOne({ plugin, account, key }, { $set: { value } }, { upsert: true });
+}
+export async function removePluginData(plugin: string, account: string, key: string): Promise<void> { await pluginData().deleteOne({ plugin, account, key }); }
+export async function listPluginDataKeys(plugin: string, account: string, prefix: string): Promise<string[]> {
+  const rows = await pluginData().find({ plugin, account }, { projection: { _id: 0, key: 1 } }).toArray();
+  return rows.map((r) => r.key).filter((k) => k.startsWith(prefix)).sort();
+}
+export async function findPluginData(plugin: string, key: string): Promise<{ account: string; value: string }[]> {
+  const rows = await pluginData().find({ plugin, key }, { projection: { _id: 0 } }).toArray();
+  return rows.map((r) => ({ account: r.account, value: r.value })).sort((a, b) => a.account.localeCompare(b.account));
+}
+
+// ── Abonnements aux notifications web ──
+export async function savePushSubscription(p: PushSubscriptionRow): Promise<void> {
+  await pushSubs().updateOne({ endpoint: p.endpoint }, { $set: { account: p.account, p256dh: p.p256dh, auth: p.auth, topics: [...p.topics] }, $setOnInsert: { createdAt: p.createdAt } }, { upsert: true });
+}
+export const listPushSubscriptions = (account: string): Promise<PushSubscriptionRow[]> => pushSubs().find({ account }, { projection: { _id: 0 } }).toArray();
+export const getPushSubscription = (endpoint: string): Promise<PushSubscriptionRow | null> => pushSubs().findOne({ endpoint }, { projection: { _id: 0 } });
+export async function removePushSubscription(endpoint: string): Promise<void> { await pushSubs().deleteOne({ endpoint }); }

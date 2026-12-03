@@ -10,6 +10,8 @@ import {
   type BoxFileDecl, type ControlDecl, type ControlValue, type CommandTarget, type EventLevel, type Fact, type FamilyDecl, type KindDecl, type BoxHealth, type BoxNetwork, type UpdateProgress, type BoxControlDecl, type DeviceSettingField, type DevicesField,
 } from "./family-contract.js";
 import { checkListItems, fieldFits, LIST_CHECK, LIST_SEND, type ListOptions, type ListSendResult } from "./record-list.js";
+import { emitRelayEvent } from "./box-events.js";
+import { BOX_EVENT } from "./module-contract.js";
 export { LIST_SEND, type ListSendResult } from "./record-list.js";
 
 /** Identifiant de famille = champ `firmware` d'un boitier ; racine de topics ; identifiants internes. */
@@ -480,6 +482,8 @@ export function applyFacts(f: FamilyDecl, box: string, facts: unknown, now: numb
         s.disabled = !x.online && x.disabled === true;    // en ligne : le cloud est forcement actif
         s.forgotten = !x.online && x.forgotten === true;  // de meme : en ligne, il n'est pas oublie
         if (!x.online) s.update = null;                   // injoignable : une installation n'est plus suivie
+        // un retenu resservi par le broker (branchement du relais) ne dit rien du moment : pas d'evenement
+        if (!retained) emitRelayEvent({ kind: BOX_EVENT.presence, at: now, family: f.id, box, online: x.online });
         break;
       case FACT.device: {
         // type vide : le boitier n'en declare aucun (appareil montre inconnu, et dit tel quel)
@@ -546,6 +550,7 @@ export function applyFacts(f: FamilyDecl, box: string, facts: unknown, now: numb
         const c = d?.known ? f.kinds.find((k) => k.id === d.kind)?.controls.find((k) => k.id === x.control) : undefined;
         if (!d || !c || !valueFits(c, x.value)) { refused.push(`etat : appareil, controle ou valeur refuses (${String(x.device)}/${String(x.control)})`); break; }
         d.values.set(c.id, x.value);
+        if (!retained) emitRelayEvent({ kind: BOX_EVENT.state, at: now, family: f.id, box, device: String(x.device), control: c.id, value: x.value });
         break;
       }
       case FACT.box:
@@ -569,8 +574,10 @@ export function applyFacts(f: FamilyDecl, box: string, facts: unknown, now: numb
         const levelOk = Object.values(EVENT_LEVEL).some((l) => l === x.level);
         if (!levelOk || typeof x.code !== "string" || !NAME_RE.test(x.code) || !isText(x.text)) { refused.push("evenement : niveau, code ou texte invalides"); break; }
         const device = typeof x.device === "string" && s.devices.has(x.device) ? x.device : undefined;
-        s.events.unshift({ at: now, level: x.level as EventLevel, code: x.code, text: x.text, ...(device ? { device } : {}) });
+        const ev: BoxEvent = { at: now, level: x.level as EventLevel, code: x.code, text: x.text, ...(device ? { device } : {}) };
+        s.events.unshift(ev);
         s.events.length = Math.min(s.events.length, EVENTS_MAX);
+        if (!retained) emitRelayEvent({ kind: BOX_EVENT.event, family: f.id, box, ...ev });
         break;
       }
       case FACT.file: {

@@ -7,9 +7,10 @@ import { hasCapability, CAPABILITY } from '@opencloudapp/core/plugins.js';
 import { currentAccount, plugins } from '#lib/server/auth.ts';
 import { portalName, portalNameIsCustom } from '#lib/server/portal.ts';
 import { navItems, adminNavItems } from '#lib/i18n.ts';
+import { moduleNav } from '#lib/server/modules.ts';
 import type { Shell, ShellTheme, ShellApp } from '#lib/shell.ts';
 import { installableEnabled, favicon, appleIcon, MANIFEST_PATH, DEFAULT_FAVICON } from '#lib/server/pwa.ts';
-import type { Lang } from '#lib/i18n.ts';
+import type { Lang, NavItem } from '#lib/i18n.ts';
 
 const NO_THEME: ShellTheme = { css: '', fontsHref: null, logo: null, icon: DEFAULT_FAVICON };
 
@@ -28,12 +29,19 @@ async function shellApp(): Promise<ShellApp> {
   return { manifest: MANIFEST_PATH, appleIcon: appleIcon() };
 }
 
+async function withModules(nav: NavItem[], account: string | null, lang: Lang): Promise<NavItem[]> {
+  if (!account) return nav;
+  const [home, ...rest] = nav;
+  return home ? [home, ...await moduleNav(account, lang), ...rest] : nav;
+}
+
 export const load: LayoutServerLoad = async ({ request, locals }) => {
   const lang = locals.lang;
   const account = isConfigured() ? await currentAccount(request) : null;
   const shell: Shell = {
     portalName: portalName(), portalNameIsCustom: portalNameIsCustom(),
-    nav: navItems(lang),
+    // les pages des modules auxquels le compte a droit, juste apres l'accueil (Mes appareils)
+    nav: await withModules(navItems(lang), account?.id ?? null, lang),
     adminNav: account?.admin ? adminNavItems(lang) : [],
     theme: await shellTheme(lang),
     app: await shellApp(),
