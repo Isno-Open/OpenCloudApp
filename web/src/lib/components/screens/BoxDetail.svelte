@@ -15,11 +15,16 @@
   import DeviceCard from '#lib/components/devices/DeviceCard.svelte';
   import DeviceList from '#lib/components/devices/DeviceList.svelte';
   import BoxListEditor from '#lib/components/lists/BoxListEditor.svelte';
+  import ModulePanel from '#lib/components/modules/ModulePanel.svelte';
+  import { PANEL_SCOPE, type PanelData } from '#lib/module-view.ts';
+  import type { DeviceModules } from '#lib/types.ts';
   import { relativeTime } from '#lib/time.ts';
   import { invalidateAll } from '$app/navigation';
 
-  interface Props { boitier: Boitier; appareils: readonly Appareil[]; lang: Lang; now: number; }
-  const { boitier: b, appareils, lang, now }: Props = $props();
+  /** modules : les panneaux de modules de chaque appareil (par identifiant sur le boitier) ; boxModules : ceux du
+   *  boitier, dans l'onglet Gerer */
+  interface Props { boitier: Boitier; appareils: readonly Appareil[]; modules: DeviceModules; boxModules: readonly PanelData[]; lang: Lang; now: number; }
+  const { boitier: b, appareils, modules, boxModules, lang, now }: Props = $props();
   const s = $derived(t(lang));
   // action du boitier entier (mise a jour, retour a la version precedente) : confirmation dans la page
   // (pas de confirm() du navigateur), puis commande au relais, que la famille traduit
@@ -141,7 +146,7 @@
 <!-- les reglages de chaque appareil (le pilotage reste sur les cartes) -->
 <div class="subpanel" data-panel={TAB.devices} hidden={tab !== TAB.devices}>
   <p class="note group-hint">{s.tabDevicesHint}</p>
-  <DeviceList {appareils} {lang} />
+  <DeviceList {appareils} {modules} {lang} />
 </div>
 
 <div class="subpanel" data-panel={TAB.cfg} hidden={tab !== TAB.cfg}>
@@ -198,6 +203,9 @@
 </div>
 
 <div class="subpanel" data-panel={TAB.manage} hidden={tab !== TAB.manage}>
+  {#each boxModules as p (`${p.plugin}/${p.id}`)}
+    <div class="panel box-module"><ModulePanel panel={p} scope={PANEL_SCOPE.box} boxId={b.id} {lang} /></div>
+  {/each}
   <form class="panel" id="renameForm" data-boitier={b.id} style="margin-bottom:.8rem" onsubmit={rename}>
     <h3>{s.boxName}</h3>
     <Field label={s.boxNameHint} forId="bx-name"><input id="bx-name" name="name" type="text" required bind:value={name} /></Field>
@@ -221,4 +229,6 @@
 
 <style>
   .group-hint { margin: 0 0 .8rem; max-width: 65ch; }
+  .box-module { margin-bottom: .8rem; }
+  .box-module :global(.mod-panel) { border-top: 0; padding-top: 0; }
 </style>

@@ -20,6 +20,7 @@ import type { AdminHardware } from '#lib/users-view.ts';
 import { getAccountInfo, listBoitiers, listAppareils, getBoitier, adminBoxes, adminBoxDetails } from '#lib/server/cloud-data.ts';
 import type { FleetSummary } from '#lib/users-view.ts';
 import { listCatalogPlugins } from '#lib/server/supervisor.ts';
+import { devicePanels, boxPanels, accountModules, modulePageData } from '#lib/server/modules.ts';
 import { accountFromLink } from '#lib/server/password.ts';
 import { boot } from '#lib/server/boot.ts';
 import { googleHomeReady } from '#lib/server/google-oauth.ts';
@@ -68,7 +69,8 @@ export async function accountScreen(lang: Lang, request: Request) {
   const account = await getAccountInfo(acc);
   const sec = localAccountsSettings();
   // Google Home actif : la page regle le code du compte ; le code propre d'un portail se regle sur sa carte
-  return { account, totpOn: totpAllowed(sec), totpRequired: totpRequiredFor(sec, account.admin), googleHome: await googleHomeReady() };
+  return { account, totpOn: totpAllowed(sec), totpRequired: totpRequiredFor(sec, account.admin), googleHome: await googleHomeReady(),
+    modules: await accountModules(acc, lang) };
 }
 
 /** Connexion : renvoi vers le site externe s'il y en a un (sauf ?local=1, l'entree de l'operateur). */
@@ -263,7 +265,17 @@ export async function boxScreen(lang: Lang, request: Request, id: string) {
   if (!b) redirect(302, ROUTES.appareils[lang]);
   // ses appareils : ceux que sa famille range sur la page du boitier y ont leurs onglets
   const appareils = await withGooglePinState(acc, (await listAppareils(acc)).filter((a) => a.boitierId === id));
-  return { boitier: b, appareils, now: Date.now() };
+  // les panneaux des modules : sous chaque appareil concerne, et sur le boitier (onglet Gerer)
+  const [modules, boxModules] = await Promise.all([devicePanels(acc, lang, id), boxPanels(acc, lang, id)]);
+  return { boitier: b, appareils, modules, boxModules, now: Date.now() };
+}
+
+/** Page d'un module (plugin) : ses blocs, si le compte y a droit. Page inconnue : retour a l'accueil. */
+export async function moduleScreen(lang: Lang, request: Request, plugin: string, page: string, url: URL) {
+  const acc = await requireAccount(request, lang);
+  const data = await modulePageData(acc, lang, plugin, page, url.searchParams);
+  if (!data) redirect(302, ROUTES.appareils[lang]);
+  return { page: data };
 }
 
 /** Installation : tant que l'instance n'est pas configuree. */

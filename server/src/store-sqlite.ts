@@ -3,7 +3,7 @@
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { DEVICE_AUTH_STATE, type Account, type Device, type Pairing, type DeviceAuth } from "./types.js";
+import { DEVICE_AUTH_STATE, type Account, type Device, type Pairing, type DeviceAuth, type PushSubscriptionRow } from "./types.js";
 
 const DB_PATH = process.env.DB_PATH ?? "/data/isno-cloud.db";
 mkdirSync(dirname(DB_PATH), { recursive: true });
@@ -14,6 +14,8 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS devices (device_id TEXT PRIMARY KEY, account_id TEXT NOT NULL, name TEXT NOT NULL, firmware TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS google_device_pins (account_id TEXT NOT NULL, appliance_id TEXT NOT NULL, pin_hash TEXT NOT NULL, PRIMARY KEY (account_id, appliance_id));
   CREATE TABLE IF NOT EXISTS pairings (code TEXT PRIMARY KEY, account_id TEXT NOT NULL, device_id TEXT NOT NULL, name TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0);
+  CREATE TABLE IF NOT EXISTS plugin_data (plugin TEXT NOT NULL, account_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (plugin, account_id, key));
+  CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY, account_id TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, topics TEXT NOT NULL, created_at INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS device_auth (
     device_code TEXT PRIMARY KEY, user_code TEXT UNIQUE NOT NULL, device_id TEXT NOT NULL, firmware TEXT NOT NULL,
     state TEXT NOT NULL, account_id TEXT, name TEXT, expires_at INTEGER NOT NULL
@@ -96,6 +98,9 @@ export function removeAccount(id: string): Promise<void> {
   const tx = db.transaction((a: string) => {
     db.prepare("DELETE FROM devices WHERE account_id = ?").run(a);
     db.prepare("DELETE FROM google_device_pins WHERE account_id = ?").run(a);
+    // ce que les modules gardent au nom du compte, et ses abonnements aux notifications, partent avec lui
+    db.prepare("DELETE FROM plugin_data WHERE account_id = ?").run(a);
+    db.prepare("DELETE FROM push_subscriptions WHERE account_id = ?").run(a);
     db.prepare("DELETE FROM accounts WHERE id = ?").run(a);
   });
   tx(id);
@@ -229,4 +234,50 @@ export function consumeDeviceAuth(deviceCode: string, now: number): Promise<Devi
     return { ...r, state: DEVICE_AUTH_STATE.consumed };
   });
   return Promise.resolve(tx());
+}
+
+// ── Donnees des modules (plugins), par compte ──
+export function getPluginData(plugin: string, account: string, key: string): Promise<string | null> {
+  const r = db.prepare("SELECT value FROM plugin_data WHERE plugin = ? AND account_id = ? AND key = ?").get(plugin, account, key) as { value: string } | undefined;
+  return Promise.resolve(r?.value ?? null);
+}
+export function setPluginData(plugin: string, account: string, key: string, value: string): Promise<void> {
+  db.prepare("INSERT INTO plugin_data (plugin, account_id, key, value) VALUES (?,?,?,?) ON CONFLICT(plugin, account_id, key) DO UPDATE SET value = excluded.value").run(plugin, account, key, value);
+  return Promise.resolve();
+}
+export function removePluginData(plugin: string, account: string, key: string): Promise<void> {
+  db.prepare("DELETE FROM plugin_data WHERE plugin = ? AND account_id = ? AND key = ?").run(plugin, account, key); return Promise.resolve();
+}
+/** Cles du compte qui commencent par `prefix` (compare a la lettre : pas de LIKE, dont _ et % sont des jokers). */
+export function listPluginDataKeys(plugin: string, account: string, prefix: string): Promise<string[]> {
+  const rows = db.prepare("SELECT key FROM plugin_data WHERE plugin = ? AND account_id = ? AND substr(key, 1, ?) = ? ORDER BY key").all(plugin, account, prefix.length, prefix) as { key: string }[];
+  return Promise.resolve(rows.map((r) => r.key));
+}
+export function findPluginData(plugin: string, key: string): Promise<{ account: string; value: string }[]> {
+  return Promise.resolve(db.prepare("SELECT account_id AS account, value FROM plugin_data WHERE plugin = ? AND key = ? ORDER BY account_id").all(plugin, key) as { account: string; value: string }[]);
+}
+
+// ── Abonnements aux notifications web ──
+type PushRow = { endpoint: string; account: string; p256dh: string; auth: string; topics: string; createdAt: number };
+const PUSH_COLS = "endpoint, account_id AS account, p256dh, auth, topics, created_at AS createdAt";
+const readTopics = (raw: string): string[] => {
+  try { const v: unknown = JSON.parse(raw); return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; } catch { return []; }
+};
+const rowToPush = (r: PushRow): PushSubscriptionRow => ({ ...r, topics: readTopics(r.topics) });
+/** Enregistre un abonnement ; une adresse deja connue est reprise par ce compte, avec ces cles et ces sujets. */
+export function savePushSubscription(p: PushSubscriptionRow): Promise<void> {
+  db.prepare(`INSERT INTO push_subscriptions (endpoint, account_id, p256dh, auth, topics, created_at) VALUES (?,?,?,?,?,?)
+    ON CONFLICT(endpoint) DO UPDATE SET account_id = excluded.account_id, p256dh = excluded.p256dh, auth = excluded.auth, topics = excluded.topics`)
+    .run(p.endpoint, p.account, p.p256dh, p.auth, JSON.stringify(p.topics), p.createdAt);
+  return Promise.resolve();
+}
+export function listPushSubscriptions(account: string): Promise<PushSubscriptionRow[]> {
+  return Promise.resolve((db.prepare(`SELECT ${PUSH_COLS} FROM push_subscriptions WHERE account_id = ?`).all(account) as PushRow[]).map(rowToPush));
+}
+export function getPushSubscription(endpoint: string): Promise<PushSubscriptionRow | null> {
+  const r = db.prepare(`SELECT ${PUSH_COLS} FROM push_subscriptions WHERE endpoint = ?`).get(endpoint) as PushRow | undefined;
+  return Promise.resolve(r ? rowToPush(r) : null);
+}
+export function removePushSubscription(endpoint: string): Promise<void> {
+  db.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").run(endpoint); return Promise.resolve();
 }

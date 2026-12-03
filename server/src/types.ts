@@ -24,6 +24,11 @@ export type Device = { deviceId: string; accountId: string; name: string; firmwa
 /** Code PIN Google Home PROPRE a un appareil (identifiant `boitier:appareil`), garde hache. Il remplace
  *  pour cet appareil le code du compte (Account.googlePinHash), qui reste le defaut des autres. */
 export type GoogleDevicePin = { accountId: string; applianceId: string; pinHash: string };
+/** Donnee gardee par un module (plugin) pour un compte : `value` est le JSON de la valeur. */
+export type PluginDatum = { plugin: string; account: string; key: string; value: string };
+/** Abonnement d'un navigateur aux notifications web d'un compte (Push API) : son adresse d'envoi, ses cles, et
+ *  les sujets que l'utilisateur a coches sur CET appareil. */
+export type PushSubscriptionRow = { endpoint: string; account: string; p256dh: string; auth: string; topics: readonly string[]; createdAt: number };
 export type Pairing = { code: string; accountId: string; deviceId: string; name: string };
 
 // État d'une demande d'autorisation d'appareil (RFC 8628). Énuméré : le code s'y réfère par son nom,

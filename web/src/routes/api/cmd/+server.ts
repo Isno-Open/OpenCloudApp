@@ -1,10 +1,9 @@
-// Commande d'un utilisateur vers un appareil de l'un de SES boitiers. La propriete est verifiee ici ;
-// la famille du boitier traduit la commande, et le coeur la verifie et la borne a ce boitier
-// (device-families.ts buildCommand) avant que le relais ne la publie.
+// Commande d'un utilisateur vers un appareil de l'un de SES boitiers. Le chemin est celui de tout ordre d'un
+// compte (account-actions.ts sendCommandFor) : propriete verifiee, famille qui traduit, coeur qui verifie et
+// borne au boitier, puis le relais publie et les modules en sont prevenus.
 import type { RequestHandler } from './$types';
-import { findDevice } from '@opencloudapp/core/store.js';
-import { publishCommand } from '@opencloudapp/core/mqtt.js';
-import { familyById, buildCommand } from '@opencloudapp/core/device-families.js';
+import { sendCommandFor } from '@opencloudapp/core/account-actions.js';
+import { COMMAND_ORIGIN, MODULE_COMMAND } from '@opencloudapp/core/module-contract.js';
 import { resolveAccountId, plugins } from '#lib/server/auth.ts';
 import { readBody, json } from '#lib/server/http.ts';
 
@@ -13,13 +12,12 @@ export const POST: RequestHandler = async ({ request }) => {
   if (!acc) return json(401, { error: 'auth' });
   const b = await readBody(request);
   const deviceId = String(b.device_id ?? ''), slug = String(b.slug ?? ''), control = String(b.control ?? '');
-  const dev = await findDevice(deviceId, acc);
-  if (!dev) return json(403, { error: 'device non possédé' });
   await plugins();
-  const fam = familyById(dev.firmware);
-  if (!fam) return json(409, { error: 'famille de cartes non installée' });
-  const r = buildCommand(fam, slug ? { box: deviceId, device: slug } : { box: deviceId }, control, b.value ?? null);
-  if ('error' in r) return json(400, { error: r.error });
-  try { publishCommand(r.topic, r.payload, r.retain); } catch { return json(503, { error: 'relais indisponible' }); }
-  return json(200, { ok: true });
+  const r = await sendCommandFor(acc, slug ? { box: deviceId, device: slug } : { box: deviceId }, control, b.value ?? null, COMMAND_ORIGIN.portal);
+  switch (r.outcome) {
+    case MODULE_COMMAND.sent: return json(200, { ok: true });
+    case MODULE_COMMAND.notOwned: return json(403, { error: 'device non possédé' });
+    case MODULE_COMMAND.invalid: return json(400, { error: r.error });
+    case MODULE_COMMAND.relayDown: return json(503, { error: 'relais indisponible' });
+  }
 };

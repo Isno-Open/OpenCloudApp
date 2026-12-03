@@ -4,7 +4,7 @@
 // l'appareil declare le type et l'action canonique (UP/STOP/DOWN), l'app ne traduit que l'etiquette.
 // Vocabulaire : « appareil » = la carte OpenProfalux (ce qu'on ajoute, nomme, configure). Un appareil
 // contient ses volets/portails.
-import type { PluginCategory } from '@opencloudapp/core/plugin-contract.js';
+import type { PluginCategory, Icon } from '@opencloudapp/core/plugin-contract.js';
 import type { HardwareStatus } from '@opencloudapp/core/plugins/external-auth.js';
 
 export const LANG = { fr: 'fr', en: 'en' } as const;
@@ -391,15 +391,19 @@ export const ROUTES = {
 export const pluginHref = (id: string, lang: Lang): string => `${ROUTES.plugins[lang]}/${encodeURIComponent(id)}`;
 /** URL de configuration d'un appareil (le chemin reste /boitier pour l'historique des liens). */
 export const appareilHref = (id: string, lang: Lang): string => (lang === LANG.en ? `/en/box/${id}` : `/boitier/${id}`);
+/** Page d'un module (plugin) : /module/<plugin>/<page>, /en/module/... */
+export const moduleHref = (plugin: string, page: string, lang: Lang): string =>
+  `${lang === LANG.en ? '/en' : ''}/module/${encodeURIComponent(plugin)}/${encodeURIComponent(page)}`;
 /** Fiche d'un compte pour l'operateur (l'identifiant est un e-mail : encode). */
 export const userHref = (id: string, lang: Lang): string => `${ROUTES.utilisateurs[lang]}/${encodeURIComponent(id)}`;
 
 /** Item de navigation : des donnees simples (elles vont au navigateur). Actif sur son adresse exacte,
  *  ou sous `prefix` quand il couvre des sous-pages. */
 /** Pictogramme d'une entree de navigation (dessine par NavIcon.svelte). */
-export const NAV_ICON = { devices: 'devices', add: 'add', account: 'account', users: 'users', plugins: 'plugins', settings: 'settings', more: 'more' } as const;
+/** module : la page d'un module, dessinee avec l'icone que le module declare (pluginIcon). */
+export const NAV_ICON = { devices: 'devices', add: 'add', account: 'account', users: 'users', plugins: 'plugins', settings: 'settings', more: 'more', module: 'module' } as const;
 export type NavIcon = (typeof NAV_ICON)[keyof typeof NAV_ICON];
-export type NavItem = { href: string; label: string; prefix: string | null; icon: NavIcon };
+export type NavItem = { href: string; label: string; prefix: string | null; icon: NavIcon; pluginIcon?: Icon };
 export const navActive = (n: NavItem, path: string): boolean => path === n.href || (n.prefix !== null && path.startsWith(n.prefix));
 
 /** Items de nav pour une langue. */

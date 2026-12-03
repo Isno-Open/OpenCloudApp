@@ -61,6 +61,8 @@ export default plugin;
 | `reconcileAccounts(ids)` | ses comptes **absents** de cette liste sont marqués, ceux qui y reviennent démarqués ; rien n'est jamais supprimé |
 | `defaultCap` | nombre d'appareils par défaut d'un compte |
 | `settings()` | **ses propres réglages**, tels que rangés, relus à chaque appel : à repasser par sa fonction de lecture |
+| `declareOption(decl)`, `optionGranted(compte, option)` | une **option** activable à part (base `free` ou `off`, regroupée en offres par la configuration de l'instance), et le droit d'un compte sur elle |
+| `onBoxEvent`, `accountBoxes`, `sendCommand`, `writeBoxList`, `data`, `declareNotificationTopic`, `notify`, `registerPage`, `registerDevicePanel`, `registerBoxPanel` | les **modules** : voir « Modules » plus bas |
 
 Ce qu'un plugin ne peut **pas** faire, par construction : écrire du HTML ou du CSS libres dans la
 page, ou retirer le pied « Sponsorisé par www.isno.fr ». Tout ce qu'il déclare est vérifié pièce par
@@ -222,3 +224,27 @@ de contrôles fixé par le cœur. Elle peut aussi déclarer les listes que ses b
 horaires...) par un schéma de champs génériques : le portail en dessine l'éditeur (`boxLists`). Contrat : `server/src/family-contract.ts` ; conception et règles :
 [FAMILLES.md](FAMILLES.md). Une famille de test, `plugins/famille-test`, sert aux tests du portail et
 d'exemple.
+
+## Modules
+
+Un module ajoute une fonction AUTOUR des boîtiers, sans être une famille : suivre ce qui leur arrive,
+calculer quelque chose pour eux, prévenir l'utilisateur. Contrat : `server/src/module-contract.ts`, sans
+dépendance à l'exécution (une image de plugin le livre à côté de son `index.js`, comme
+`plugin-contract.js`). Tout ce qu'un module déclare ou rend est vérifié par le cœur avant d'être pris ou
+montré (`server/src/module-surfaces.ts`).
+
+| Appel | Ce qu'il apporte |
+|---|---|
+| `onBoxEvent(l)` | ce qui arrive aux boîtiers des comptes : ordre relayé par le portail (avec son origine : portail, assistant vocal, module), état publié en direct, présence, événement de la famille. Jamais un message retenu resservi au branchement du relais ; jamais un boîtier sans compte. Le portail ne voit pas un ordre donné par Home Assistant, une télécommande ou un programme du boîtier : il n'en voit que l'état. |
+| `accountBoxes(compte)` | les boîtiers d'un compte, leurs appareils (identifiant sur le boîtier, identité stable, type, contrôles, réglages, valeurs) et leurs listes, **en lecture seule** |
+| `sendCommand(compte, cible, contrôle, valeur)` | un ordre, par le chemin des cartes du portail (`account-actions.ts`) : boîtier du compte, famille qui traduit, bornes du cœur |
+| `writeBoxList(compte, boîtier, liste, éléments)` | une liste ENTIÈRE, par le chemin de l'éditeur de la page du boîtier (`sendBoxList`) : vérifiée contre le schéma de la famille, traduite par elle, réponse du boîtier attendue |
+| `data` | ses données **par compte**, dans la base du portail, à son nom, effacées avec le compte (`get`, `set`, `remove`, `keys`, `find`) ; clé bornée, valeur JSON de 64 Ko au plus |
+| `declareNotificationTopic(decl)`, `notify(compte, n)` | une **notification web** sur les téléphones du compte qui ont coché ce sujet (page Compte), si le compte a droit à l'option du sujet. Il faut le plugin « Application installable » (service worker) et une adresse publique en https ; sur iPhone, le portail installé sur l'écran d'accueil (iOS 16.4 et plus). |
+| `registerPage(decl)` | une **page** dans la navigation des comptes qui ont droit à son option : des blocs (`BLOCK` : note, faits, journée, alertes avec boutons, historique, filtres) |
+| `registerDevicePanel(decl)` | un **panneau sous un appareil** (page du boîtier, onglet Appareils) : ses réglages, dessinés par l'écran de réglages partagé, vérifiés avant d'être remis au module, et ses blocs à côté ; un mot court sur la ligne de l'appareil |
+| `registerBoxPanel(decl)` | un **panneau sur la page d'un boîtier** (onglet Gérer) ; `geo` remplit deux champs avec la position du navigateur, sur demande |
+
+Un module dont le compte n'a pas l'option n'est **jamais appelé** pour ce compte : sa page n'est pas dans
+la navigation, son panneau dit qu'il n'est pas inclus. Le pilotage, les programmes horaires et leur
+modification ne dépendent jamais d'une option.

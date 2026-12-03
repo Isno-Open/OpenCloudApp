@@ -10,10 +10,13 @@
   import { GOOGLE_PIN, normalizeGooglePin } from '@opencloudapp/core/plugins/google-pin-rule.js';
   import SettingsForm from '@isno-open/plugin-host/svelte/SettingsForm.svelte';
   import { SETTING_KIND, TEXT_FORMAT, type SettingField, type SettingValue } from '@opencloudapp/core/plugin-contract.js';
+  import ModulePanel from '#lib/components/modules/ModulePanel.svelte';
+  import { PANEL_SCOPE, type PanelData } from '#lib/module-view.ts';
 
   /** siblings : les autres appareils du meme boitier (un reglage peut en choisir, ex. membres d'une centrale) */
-  interface Props { appareil: KnownAppareil; siblings: readonly Appareil[]; lang: Lang; }
-  const { appareil: a, siblings, lang }: Props = $props();
+  /** panels : les panneaux des modules qui concernent cet appareil, sous ses reglages */
+  interface Props { appareil: KnownAppareil; siblings: readonly Appareil[]; panels?: readonly PanelData[]; lang: Lang; }
+  const { appareil: a, siblings, panels = [], lang }: Props = $props();
   const s = $derived(t(lang));
   const num = (v: ControlValue | undefined): number | null => (typeof v === 'number' ? v : null);
   const position = $derived(a.kind.controls.find((c) => c.kind === CONTROL.position && !a.hidden.includes(c.id)));
@@ -78,6 +81,9 @@
       <SettingsForm fields={settingsFields} values={settingsValues} {lang} onSave={saveSettings} idPrefix={`set-${a.boitierId}-${a.slug}`} />
     </div>
   {/if}
+  {#each panels as p (`${p.plugin}/${p.id}`)}
+    <ModulePanel panel={p} scope={PANEL_SCOPE.device} boxId={a.boitierId} slug={a.slug} {lang} />
+  {/each}
 </div>
 
 <style>

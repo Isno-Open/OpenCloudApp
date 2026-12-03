@@ -5,6 +5,10 @@ import { asTheme, themeCss, themeFontsHref, registerTheme, theme, clearThemes, l
 import { THEME_TOKENS } from "./plugin-contract.js";
 
 const T = { fr: "x", en: "x" };
+/** Les styles du portail : ses jetons (tokens.css) et la charte du boitier dont ils derivent (charte.css), qui
+ *  porte depuis le raccordement a la charte les couleurs elles-memes. Espaces avant « { » normalisees. */
+const portalStyles = (): string => ["tokens.css", "charte.css"]
+  .map((f) => readFileSync(new URL(`../web/src/lib/styles/${f}`, `file://${process.cwd()}/`), "utf8")).join("\n").replace(/\s*\{/g, " {");
 const PNG = "data:image/png;base64,iVBORw0KGgo=";
 
 test("theme : declaration verifiee, rien qui devienne du CSS ou du HTML", () => {
@@ -29,8 +33,8 @@ test("feuille du theme : plus precise que tokens.css, l'ordre des feuilles ne de
   // specificite des selecteurs en jeu : chaque :root et chaque [attribut] compte un (:not compte son contenu)
   const spec = (sel: string): number => (sel.match(/:root|\[[^\]]+\]/g) ?? []).length;
   const PORTAL = { dark: ":root {", light: ':root[data-theme="light"] {' } as const;
-  const css = readFileSync(new URL("../web/src/lib/styles/tokens.css", `file://${process.cwd()}/`), "utf8");
-  for (const sel of Object.values(PORTAL)) assert.ok(css.includes(sel), `${sel} absent de tokens.css`);
+  const css = portalStyles();
+  for (const sel of Object.values(PORTAL)) assert.ok(css.includes(sel), `${sel} absent des styles du portail`);
   assert.ok(spec(THEME_SELECTOR.dark) > spec(PORTAL.dark), "sombre du theme > sombre du portail");
   assert.ok(spec(THEME_SELECTOR.light) > spec(PORTAL.light), "clair du theme > clair du portail");
   assert.ok(spec(THEME_SELECTOR.all) > spec(PORTAL.dark), "polices du theme > polices du portail");
@@ -45,7 +49,7 @@ test("registre : un theme par identifiant", () => {
 });
 
 test("chaque jeton thematisable existe dans les styles du portail (tokens.css)", () => {
-  const css = readFileSync(new URL("../web/src/lib/styles/tokens.css", `file://${process.cwd()}/`), "utf8");
+  const css = portalStyles();
   for (const t of THEME_TOKENS) assert.ok(css.includes(`--${t}:`), `--${t} absent de tokens.css`);
   for (const f of ["--font-sans-stack:", "--font-mono-stack:"]) assert.ok(css.includes(f), `${f} absent de tokens.css (repli des polices de theme)`);
 });

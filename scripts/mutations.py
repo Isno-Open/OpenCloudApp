@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Temoins de mutation du coeur : chaque controle doit etre APPELE. On retire un appel (ou on le contourne), les
+essais du serveur doivent echouer, puis on remet le fichier tel quel. Un temoin qui ne fait rien echouer fait
+echouer ce script. Lance en CI (.github/workflows/ci.yml), depuis la racine du depot."""
+import pathlib, subprocess, sys
+
+SERVER = pathlib.Path("server")
+# (fichier, texte d'origine, texte mute) : le texte d'origine doit apparaitre UNE fois. Un fichier peut porter
+# plusieurs remplacements, separes par SEP (une mutation qui a besoin d'un import en plus, par exemple).
+SEP = "\x00"
+MUTATIONS = [
+    # evenements du relais : un etat en direct est signale aux modules, un retenu ne l'est pas
+    ("server/src/device-families.ts", "        if (!retained) emitRelayEvent({ kind: BOX_EVENT.state, at: now, family: f.id, box, device: String(x.device), control: c.id, value: x.value });\n", ""),
+    ("server/src/device-families.ts", "        if (!retained) emitRelayEvent({ kind: BOX_EVENT.presence,", "        emitRelayEvent({ kind: BOX_EVENT.presence,"),
+    # ordre et liste d'un compte : la propriete est verifiee, l'ordre signale
+    ("server/src/account-actions.ts", "import { findDevice } from \"./store.js\";" + SEP + "  const dev = await findDevice(target.box, account);",
+     "import { findDevice, deviceAccount } from \"./store.js\";" + SEP + "  const dev = await findDevice(target.box, (await deviceAccount(target.box)) ?? account);"),
+    ("server/src/account-actions.ts", "import { findDevice } from \"./store.js\";" + SEP + "  const dev = await findDevice(box, account);",
+     "import { findDevice, deviceAccount } from \"./store.js\";" + SEP + "  const dev = await findDevice(box, (await deviceAccount(box)) ?? account);"),
+    ("server/src/account-actions.ts", "  dispatchBoxEvent({ kind: BOX_EVENT.command,", "  void ({ kind: BOX_EVENT.command,"),
+    # donnees d'un module : cle verifiee, taille bornee, effacees avec le compte
+    ("server/src/plugin-data.ts", "checkKey(key), encodeValue(value)),", "key, JSON.stringify(value) ?? \"null\"),"),
+    ("server/src/store-sqlite.ts", "    db.prepare(\"DELETE FROM plugin_data WHERE account_id = ?\").run(a);\n", ""),
+    # notifications : sujet du module, droit a l'option, abonnement perime retire
+    ("server/src/push.ts", "  const n = asNotification(plugin, raw);", "  const n = raw as ModuleNotification;"),
+    ("server/src/push.ts", "  if (!t || !(await allowed(t, account, grant))) return 0;", "  if (!t) return 0;"),
+    ("server/src/push.ts", "      if (GONE_STATUS.includes(status)) await io.removePushSubscription(s.endpoint);", "      if (GONE_STATUS.includes(status)) void 0;"),
+    # ecrans : blocs d'une page verifies, valeurs verifiees avant le module, champs verifies
+    ("server/src/module-surfaces.ts", "then((b) => asBlocks(b, `${plugin}/${id}`))", "then((b) => b as Block[])"),
+    ("server/src/module-surfaces.ts", "  const checked = checkPanelValues(panel.fields, raw);\n  if (\"error\" in checked) return { ok: false, error: checked.error };\n  return panel.save(ctx, checked.values);",
+     "  return panel.save(ctx, raw as Record<string, SettingValue>);"),
+    ("server/src/module-surfaces.ts", "  const fields = asFields(v.fields, where);\n  const { applies, load, save, view, badge } = v;", "  const fields = v.fields as SettingField[];\n  const { applies, load, save, view, badge } = v;"),
+    # api des plugins : chaque point d'accroche branche, au nom du plugin
+    ("server/src/plugins.ts", "    onBoxEvent,\n", "    onBoxEvent: () => {},\n"),
+    ("server/src/plugins.ts", "    data: pluginData(id),", "    data: pluginData(\"autre\"),"),
+    ("server/src/plugins.ts", "    registerPage: (decl) => registerPage(id, decl),", "    registerPage: () => {},"),
+    ("server/src/plugins.ts", "    notify: (acc, n) => notifyAccount(id, acc, n),", "    notify: async () => 0,"),
+]
+
+def tests_pass() -> bool:
+    return subprocess.run(["npm", "test"], cwd=SERVER, capture_output=True).returncode == 0
+
+def compiles() -> bool:
+    """Une mutation qui ne compile plus ne prouve rien (les essais tombent pour une autre raison)."""
+    return subprocess.run(["npx", "tsc", "--noEmit", "-p", "tsconfig.test.json"], cwd=SERVER, capture_output=True).returncode == 0
+
+if not tests_pass():
+    print("les essais echouent sur le code d'origine"); sys.exit(1)
+bad = 0
+for path, old, new in MUTATIONS:
+    p = pathlib.Path(path); src = p.read_text()
+    olds, news = old.split(SEP), new.split(SEP)
+    if any(src.count(o) != 1 for o in olds):
+        print(f"{path} : motif introuvable ou multiple : {old.strip()[:70]!r}"); bad = 1; continue
+    mutated = src
+    for o, n in zip(olds, news): mutated = mutated.replace(o, n)
+    p.write_text(mutated)
+    try:
+        if not compiles():
+            print(f"NE COMPILE PAS : {path} : {olds[-1].strip()[:80]}"); bad = 1; continue
+        survived = tests_pass()
+    finally:
+        p.write_text(src)
+    print(f"{'SURVIT' if survived else 'attrape'} : {path} : {olds[-1].strip()[:80]}")
+    bad |= survived
+sys.exit(bad)
