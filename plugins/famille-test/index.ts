@@ -7,13 +7,20 @@
 //   update                  {"installed": "0.2.16", "latest": "0.2.17"} (retenu)
 //   sante                   {"rssi": -60, "ssid": "Essai", "board": "isno-super"} (retenu)
 //   backup/data             sa sauvegarde (JSON, NON retenu), en reponse a `backup/get`
+//   horaires                {"items": [...], "volets": ["salon", ...]} : ses programmes horaires (retenu)
+//   horaires/refus          raison d'un refus de la derniere liste envoyee (NON retenu)
 // et se commande par `cover/<id>/set` (OPEN | STOP | CLOSE) et `cover/<id>/set_position` (0..100) ;
-// son reglage « course » (secondes) s'envoie sur `cover/<id>/config` ({"course_s": N}).
+// son reglage « course » (secondes) s'envoie sur `cover/<id>/config` ({"course_s": N}) ; ses programmes
+// horaires, liste ENTIERE, sur `horaires/set` (le boitier republie `horaires`, ou `horaires/refus`).
 import type { Plugin } from "../../server/src/plugin-types.js";
-import { CONTROL, FACT, FAMILY_CONTRACT, BOX_FILE_TYPE, type Fact, type FamilyDecl } from "../../server/src/family-contract.js";
+import { CONTROL, FACT, FAMILY_CONTRACT, BOX_FILE_TYPE, LIST_FIELD, WEEKDAY_PRESET, type Fact, type FamilyDecl, type ListItem } from "../../server/src/family-contract.js";
 import { PLUGIN_CATEGORY, SETTING_KIND } from "../../server/src/plugin-contract.js";
 
 const ACTION_PAYLOAD: Record<string, string> = { up: "OPEN", stop: "STOP", down: "CLOSE" };
+/** Ordres d'un programme horaire (valeurs du champ « order »). */
+const ORDER = { open: "open", close: "close", position: "position" } as const;
+const T = (fr: string, en: string): { fr: string; en: string } => ({ fr, en });
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 const family: FamilyDecl = {
   id: "famille-test",
@@ -24,6 +31,22 @@ const family: FamilyDecl = {
   boxControls: [{ id: "maj", label: { fr: "Installer la mise à jour", en: "Install the update" }, confirm: { fr: "Le boîtier va redémarrer.", en: "The box will restart." } }],
   boxFiles: [{ id: "backup", label: { fr: "Télécharger la sauvegarde", en: "Download the backup" }, type: BOX_FILE_TYPE.json }],
   requestFile: (_target, file) => (file === "backup" ? { path: "backup/get", payload: "GET" } : null),
+  // programmes horaires : le portail dessine l'editeur depuis ce schema, sans rien savoir des volets
+  boxLists: [{
+    id: "horaires", label: T("Horaires", "Schedules"), addLabel: T("Ajouter un programme", "Add a schedule"), max: 16, enabled: "enabled",
+    hint: T("Le boîtier ouvre et ferme tout seul à ces heures.", "The box opens and closes on its own at these times."),
+    fields: [
+      { kind: LIST_FIELD.toggle, key: "enabled", label: T("Actif", "Active") },
+      { kind: LIST_FIELD.choice, key: "device", label: T("Appareil", "Device") },   // options : les volets du boitier
+      { kind: LIST_FIELD.choice, key: "order", label: T("Ordre", "Command"), options: [
+        { value: ORDER.open, label: T("Ouvrir", "Open") }, { value: ORDER.close, label: T("Fermer", "Close") }, { value: ORDER.position, label: T("Position", "Position") }] },
+      { kind: LIST_FIELD.number, key: "position", label: T("Fermeture", "Closing"), min: 0, max: 100, step: 1, unit: "%", visibleWhen: { field: "order", equals: [ORDER.position] } },
+      { kind: LIST_FIELD.time, key: "time", label: T("Heure", "Time") },
+      { kind: LIST_FIELD.weekdays, key: "days", label: T("Jours", "Days") },
+    ],
+    defaults: { enabled: true, order: ORDER.open, time: "07:00", days: WEEKDAY_PRESET.week },
+  }],
+  writeList: (_target, _list, items: readonly ListItem[]) => ({ path: "horaires/set", payload: JSON.stringify(items) }),
   unpair: () => ({ path: "cloud/forget", payload: "FORGET" }),
   boxName: (_target, name) => ({ path: "cloud/name", payload: name }),
   kinds: [{
@@ -43,6 +66,19 @@ const family: FamilyDecl = {
       return payload === "online" || payload === "offline" ? [{ fact: FACT.presence, online: payload === "online" }] : [];
     }
     if (path === "backup/data") return [{ fact: FACT.file, file: "backup", content: payload }];
+    if (path === "horaires/refus") return [{ fact: FACT.listRefused, list: "horaires", reason: T(payload, payload) }];
+    if (path === "horaires") {
+      let h: unknown;
+      try { h = JSON.parse(payload); } catch { return []; }
+      const o = isRecord(h) ? h : {};
+      const volets = Array.isArray(o.volets) ? o.volets.filter((v): v is string => typeof v === "string") : [];
+      // des elements qui ne sont pas une liste : rien n'est lu (jamais une liste vide a leur place, qui
+      // effacerait les programmes) ; absents : seules les options changent. Une liste part telle quelle,
+      // le coeur la verifie contre le schema (refusee entiere sinon).
+      if (o.items !== undefined && !Array.isArray(o.items)) return [];
+      const options = { device: volets.map((v) => ({ value: v, label: T(v, v), group: T("Volets", "Shutters") })) };
+      return [Array.isArray(o.items) ? { fact: FACT.list, list: "horaires", items: o.items, options } : { fact: FACT.list, list: "horaires", options }];
+    }
     if (path === "sante") {
       let h: unknown;
       try { h = JSON.parse(payload); } catch { return []; }

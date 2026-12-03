@@ -5,9 +5,12 @@
 import { SETTING_KIND, TEXT_FORMAT, type LocalizedText, type SettingValue } from "./plugin-contract.js";
 import { asIcon } from "./icons.js";
 import {
-  FAMILY_CONTRACT, CONTROL, UPDATE_PERCENT_MAX, FACT, EVENT_LEVEL, DEVICE_SETTING, KIND_PLACE, BOX_FILE_TYPE,
+  FAMILY_CONTRACT, CONTROL, UPDATE_PERCENT_MAX, FACT, EVENT_LEVEL, DEVICE_SETTING, KIND_PLACE, BOX_FILE_TYPE, LIST_FIELD,
+  type BoxListDecl, type ListFieldDecl, type ListChoiceOption, type ListItem, type ListValue, type ListVisibleWhen,
   type BoxFileDecl, type ControlDecl, type ControlValue, type CommandTarget, type EventLevel, type Fact, type FamilyDecl, type KindDecl, type BoxHealth, type BoxNetwork, type UpdateProgress, type BoxControlDecl, type DeviceSettingField, type DevicesField,
 } from "./family-contract.js";
+import { checkListItems, fieldFits, LIST_CHECK, LIST_SEND, type ListOptions, type ListSendResult } from "./record-list.js";
+export { LIST_SEND, type ListSendResult } from "./record-list.js";
 
 /** Identifiant de famille = champ `firmware` d'un boitier ; racine de topics ; identifiants internes. */
 export const FAMILY_ID_RE = /^[a-z0-9][a-z0-9._-]{0,39}$/;
@@ -149,6 +152,104 @@ function asBoxFile(v: unknown, family: string): BoxFileDecl {
   return { id: v.id, label: v.label, type };
 }
 
+// ── Listes du boitier (boxLists) : schema declare par la famille, verifie ici une fois pour toutes ──
+/** Plus longue liste d'un boitier, plus grand nombre de champs d'un element, d'options d'un choix. */
+export const LIST_ITEMS_MAX = 64;
+const LIST_FIELDS_MAX = 16;
+const LIST_OPTIONS_MAX = 128;
+const LIST_UNIT_MAX = 16;
+/** Charge d'un envoi de liste : la liste entiere part en un message (16 programmes de volets en JSON
+ *  tiennent en 2 Ko), plus large que celle d'une commande (PAYLOAD_MAX). */
+export const LIST_PAYLOAD_MAX = 8 * 1024;
+const LIST_FIELD_KINDS: readonly string[] = Object.values(LIST_FIELD);
+
+/** Options d'un choix : valeur courte, libelle fr et en, intertitre eventuel ; valeurs uniques. */
+function asChoiceOptions(v: unknown): ListChoiceOption[] | null {
+  if (!Array.isArray(v) || v.length > LIST_OPTIONS_MAX) return null;
+  const out: ListChoiceOption[] = [];
+  for (const o of v) {
+    if (!isObj(o) || typeof o.value !== "string" || !o.value || o.value.length > 64 || !isText(o.label)) return null;
+    if (o.group !== undefined && !isText(o.group)) return null;
+    out.push({ value: o.value, label: o.label, ...(isText(o.group) ? { group: o.group } : {}) });
+  }
+  return new Set(out.map((o) => o.value)).size === out.length ? out : null;
+}
+
+function asListField(v: unknown, at: string, before: readonly ListFieldDecl[]): ListFieldDecl {
+  if (!isObj(v) || typeof v.key !== "string" || !NAME_RE.test(v.key)) throw new Error(`${at} : champ sans cle valable`);
+  const key = v.key, here = `${at}/champ ${key}`;
+  if (!isText(v.label)) throw new Error(`${here} : libelle fr et en requis`);
+  if (typeof v.kind !== "string" || !LIST_FIELD_KINDS.includes(v.kind)) throw new Error(`${here} : nature « ${String(v.kind)} » inconnue`);
+  if (v.hint !== undefined && !isText(v.hint)) throw new Error(`${here} : aide fr et en`);
+  if (v.short !== undefined && !isText(v.short)) throw new Error(`${here} : libelle court fr et en`);
+  let visibleWhen: ListVisibleWhen | undefined;
+  if (v.visibleWhen !== undefined) {
+    const w = v.visibleWhen;
+    // le champ qui commande est declare AVANT (pas de boucle), et c'est un choix ou une case
+    const ctl = isObj(w) ? before.find((f) => f.key === w.field) : undefined;
+    if (!isObj(w) || !ctl || (ctl.kind !== LIST_FIELD.choice && ctl.kind !== LIST_FIELD.toggle)) throw new Error(`${here} : visibilite liee a un choix ou une case declares avant lui`);
+    const equals = Array.isArray(w.equals) ? w.equals : [];
+    // valeurs attendues : de la forme du champ qui commande, et parmi ses options quand elles sont fixes
+    const fits = (x: unknown): x is ListValue => ctl.kind === LIST_FIELD.toggle ? typeof x === "boolean"
+      : typeof x === "string" && (ctl.options === undefined || fieldFits(ctl, {}, x));
+    if (equals.length === 0 || !equals.every(fits)) throw new Error(`${here} : valeurs de visibilite absentes ou impossibles pour « ${ctl.key} »`);
+    visibleWhen = { field: ctl.key, equals: equals.filter(fits) };
+  }
+  const base = { key, label: v.label, ...(isText(v.hint) ? { hint: v.hint } : {}), ...(isText(v.short) ? { short: v.short } : {}), ...(visibleWhen ? { visibleWhen } : {}) };
+  switch (v.kind) {
+    case LIST_FIELD.number:
+      if (!isNum(v.min) || !isNum(v.max) || !isNum(v.step) || v.step <= 0 || v.min >= v.max) throw new Error(`${here} : nombre mal borne (min < max, pas > 0)`);
+      if (v.unit !== undefined && (typeof v.unit !== "string" || v.unit.length > LIST_UNIT_MAX)) throw new Error(`${here} : unite invalide`);
+      return { ...base, kind: LIST_FIELD.number, min: v.min, max: v.max, step: v.step, ...(typeof v.unit === "string" ? { unit: v.unit } : {}) };
+    case LIST_FIELD.date: return { ...base, kind: LIST_FIELD.date };
+    case LIST_FIELD.time: return { ...base, kind: LIST_FIELD.time };
+    case LIST_FIELD.weekdays: return { ...base, kind: LIST_FIELD.weekdays };
+    case LIST_FIELD.toggle: return { ...base, kind: LIST_FIELD.toggle };
+    case LIST_FIELD.choice: {
+      if (v.options === undefined) return { ...base, kind: LIST_FIELD.choice };
+      const options = asChoiceOptions(v.options);
+      if (!options || options.length === 0) throw new Error(`${here} : options valeur et libelle, uniques`);
+      return { ...base, kind: LIST_FIELD.choice, options };
+    }
+    default:
+      if (!isNum(v.maxLength) || !Number.isInteger(v.maxLength) || v.maxLength < 1 || v.maxLength > TEXT_SETTING_MAX) throw new Error(`${here} : longueur maximale de 1 a ${TEXT_SETTING_MAX}`);
+      return { ...base, kind: LIST_FIELD.text, maxLength: v.maxLength };
+  }
+}
+
+function asBoxList(v: unknown, family: string): BoxListDecl {
+  if (!isObj(v) || typeof v.id !== "string" || !NAME_RE.test(v.id)) throw new Error(`famille ${family} : liste du boitier sans identifiant valable`);
+  const at = `famille ${family}, liste ${v.id}`;
+  if (!isText(v.label) || !isText(v.addLabel)) throw new Error(`${at} : libelle et bouton d'ajout (addLabel) fr et en requis`);
+  if (v.hint !== undefined && !isHint(v.hint)) throw new Error(`${at} : explication (hint) en fr et en, ${HINT_MAX} caracteres au plus`);
+  if (!isNum(v.max) || !Number.isInteger(v.max) || v.max < 1 || v.max > LIST_ITEMS_MAX) throw new Error(`${at} : nombre maximal d'elements de 1 a ${LIST_ITEMS_MAX}`);
+  if (!Array.isArray(v.fields) || v.fields.length === 0 || v.fields.length > LIST_FIELDS_MAX) throw new Error(`${at} : de 1 a ${LIST_FIELDS_MAX} champs`);
+  const fields: ListFieldDecl[] = [];
+  for (const x of v.fields) {
+    const f = asListField(x, at, fields);
+    if (fields.some((o) => o.key === f.key)) throw new Error(`${at} : deux champs ont la cle « ${f.key} »`);
+    fields.push(f);
+  }
+  // l'interrupteur de la ligne : une case du schema, toujours visible
+  if (v.enabled !== undefined && !fields.some((f) => f.key === v.enabled && f.kind === LIST_FIELD.toggle && !f.visibleWhen))
+    throw new Error(`${at} : interrupteur (enabled) = cle d'une case toujours visible`);
+  // valeurs par defaut : cles connues, valeurs de la forme du champ (options du boitier inconnues ici)
+  let defaults: Record<string, ListValue> | undefined;
+  if (v.defaults !== undefined) {
+    if (!isObj(v.defaults) || Array.isArray(v.defaults)) throw new Error(`${at} : valeurs par defaut en objet`);
+    defaults = {};
+    for (const [k, d] of Object.entries(v.defaults)) {
+      const f = fields.find((x) => x.key === k);
+      if (!f) throw new Error(`${at} : valeur par defaut d'un champ inconnu « ${k} »`);
+      const ok = f.kind === LIST_FIELD.choice && f.options === undefined ? typeof d === "string" : fieldFits(f, {}, d);
+      if (!ok || (typeof d !== "string" && typeof d !== "number" && typeof d !== "boolean")) throw new Error(`${at} : valeur par defaut refusee pour « ${k} »`);
+      defaults[k] = d;
+    }
+  }
+  return { id: v.id, label: v.label, addLabel: v.addLabel, max: v.max, fields, ...(isHint(v.hint) ? { hint: v.hint } : {}),
+    ...(defaults ? { defaults } : {}), ...(typeof v.enabled === "string" ? { enabled: v.enabled } : {}) };
+}
+
 /** Declaration verifiee piece par piece (elle vient d'un plugin), ou une erreur qui dit quoi. */
 export function asFamily(v: unknown): FamilyDecl {
   if (!isObj(v)) throw new Error("famille : objet attendu");
@@ -168,6 +269,12 @@ export function asFamily(v: unknown): FamilyDecl {
   const boxFiles = v.boxFiles === undefined ? [] : Array.isArray(v.boxFiles) ? v.boxFiles.map((x) => asBoxFile(x, id)) : null;
   if (!boxFiles) throw new Error(`famille ${id} : fichiers du boitier en liste`);
   if (new Set(boxFiles.map((x) => x.id)).size !== boxFiles.length) throw new Error(`famille ${id} : deux fichiers du boitier ont le meme identifiant`);
+  const boxLists = v.boxLists === undefined ? [] : Array.isArray(v.boxLists) ? v.boxLists.map((x) => asBoxList(x, id)) : null;
+  if (!boxLists) throw new Error(`famille ${id} : listes du boitier en liste`);
+  if (new Set(boxLists.map((x) => x.id)).size !== boxLists.length) throw new Error(`famille ${id} : deux listes du boitier ont le meme identifiant`);
+  const writeList = v.writeList;
+  if (writeList !== undefined && typeof writeList !== "function") throw new Error(`famille ${id} : writeList() doit etre une fonction`);
+  if (boxLists.length && typeof writeList !== "function") throw new Error(`famille ${id} : des listes du boitier sans writeList()`);
   const requestFile = v.requestFile;
   if (requestFile !== undefined && typeof requestFile !== "function") throw new Error(`famille ${id} : requestFile() doit etre une fonction`);
   if (boxFiles.length && typeof requestFile !== "function") throw new Error(`famille ${id} : des fichiers du boitier sans requestFile()`);
@@ -182,8 +289,8 @@ export function asFamily(v: unknown): FamilyDecl {
   // un choix d'appareils ne nomme que des types de la famille
   for (const k of kinds) for (const st of k.settings ?? []) if (st.kind === DEVICE_SETTING.devices)
     for (const t of st.kinds) if (!kinds.some((x) => x.id === t)) throw new Error(`famille ${id}, type ${k.id}/reglage ${st.key} : type « ${t} » inconnu`);
-  return {
-    id, label: v.label, icon, contract: FAMILY_CONTRACT, topicRoot: v.topicRoot, kinds, ...(boxControls.length ? { boxControls } : {}), ...(boxFiles.length ? { boxFiles } : {}),
+  const decl: FamilyDecl = {
+    id, label: v.label, icon, contract: FAMILY_CONTRACT, topicRoot: v.topicRoot, kinds, ...(boxControls.length ? { boxControls } : {}), ...(boxFiles.length ? { boxFiles } : {}), ...(boxLists.length ? { boxLists } : {}),
     read: (msg) => read.call(v, msg) as readonly Fact[],
     command: (target, control, value) => command.call(v, target, control, value) as ReturnType<FamilyDecl["command"]>,
     ...(typeof configure === "function" ? { configure: (target: Required<CommandTarget>, values: Readonly<Record<string, SettingValue>>) => configure.call(v, target, values) as ReturnType<NonNullable<FamilyDecl["configure"]>> } : {}),
@@ -192,7 +299,15 @@ export function asFamily(v: unknown): FamilyDecl {
     ...(typeof unpair === "function" ? { unpair: (target: { box: string }) => unpair.call(v, target) as ReturnType<NonNullable<FamilyDecl["unpair"]>> } : {}),
     ...(typeof boxName === "function" ? { boxName: (target: { box: string }, name: string) => boxName.call(v, target, name) as ReturnType<NonNullable<FamilyDecl["boxName"]>> } : {}),
   };
+  // writeList n'est PAS dans la declaration rendue : gardee a part, elle ne s'atteint que par
+  // buildListWrite, apres la verification de la liste. Aucun appelant ne peut la sauter.
+  if (typeof writeList === "function") listWriters.set(decl, (target, list, items) => writeList.call(v, target, list, items));
+  return decl;
 }
+
+type ListWriter = NonNullable<FamilyDecl["writeList"]>;
+/** Traduction des listes de chaque famille enregistree, hors de sa declaration (voir asFamily). */
+const listWriters = new WeakMap<FamilyDecl, ListWriter>();
 
 // ── Registre ──
 const families = new Map<string, FamilyDecl>();
@@ -231,7 +346,11 @@ export type BoxState = { online: boolean | null; disabled: boolean; forgotten: b
   update: UpdateProgress | null;
   actions: Map<string, boolean>; health: BoxHealth; network: BoxNetwork; devices: Map<string, DeviceState>; events: BoxEvent[];
   /** etats arrives AVANT l'annonce de leur appareil (par appareil, puis par controle), en attente de celle-ci */
-  early: Map<string, Map<string, ControlValue>> };
+  early: Map<string, Map<string, ControlValue>>;
+  /** listes du boitier (boxLists), par identifiant, telles qu'il les a publiees */
+  lists: Map<string, BoxListState> };
+/** Une liste du boitier : ses elements (null tant qu'il ne l'a pas publiee) et les options de ses choix. */
+export type BoxListState = { items: readonly ListItem[] | null; options: ListOptions };
 /** Bornes de l'attente : un boitier qui publierait des etats sans jamais annoncer d'appareil ne remplit pas la memoire. */
 const EARLY_DEVICES_MAX = 64, EARLY_CONTROLS_MAX = 16;
 const boxes = new Map<string, BoxState>();
@@ -309,6 +428,34 @@ export function awaitBoxFile(family: string, box: string, file: string, timeoutM
   });
 }
 
+// ── Reponse d'un boitier a l'envoi d'une liste : remise a l'envoi qui l'attend ──
+/** Ce qu'a repondu le boitier : la liste enregistree (il republie la sienne), ou un refus et sa raison. */
+export const LIST_ANSWER = { saved: "saved", refused: "refused" } as const;
+export type ListAnswer = { answer: typeof LIST_ANSWER.saved } | { answer: typeof LIST_ANSWER.refused; reason: LocalizedText };
+type ListWaiter = (a: ListAnswer) => void;
+/** L'envoi qui attend, par liste : UN au plus (sendBoxList refuse un second envoi tant qu'il attend). */
+const listWaiters = new Map<string, ListWaiter>();
+const listKey = (family: string, box: string, list: string): string => `${family}/${box}/${list}`;
+
+/** Attendre la reponse du boitier a l'envoi de la liste `list`, au plus `timeoutMs` : la reponse, ou
+ *  null. S'inscrire AVANT de publier (la reponse peut arriver aussitot). Interne : seul sendBoxList
+ *  l'appelle, un envoi a la fois par liste (la reponse ne dit pas a quel envoi elle repond). */
+function awaitListAnswer(family: string, box: string, list: string, timeoutMs: number): Promise<ListAnswer | null> {
+  return new Promise((resolve) => {
+    const k = listKey(family, box, list);
+    const timer = setTimeout(() => { if (listWaiters.get(k) === done) listWaiters.delete(k); resolve(null); }, timeoutMs);
+    const done: ListWaiter = (a) => { clearTimeout(timer); resolve(a); };
+    listWaiters.set(k, done);
+  });
+}
+/** Remet la reponse du boitier a l'envoi qui l'attend, s'il y en a un, puis l'oublie. */
+function answerList(family: string, box: string, list: string, a: ListAnswer): void {
+  const k = listKey(family, box, list);
+  const w = listWaiters.get(k);
+  listWaiters.delete(k);
+  w?.(a);
+}
+
 /** Le contenu a-t-il la forme de son type ? (un JSON qui ne se lit pas n'est pas une sauvegarde) */
 function fileContentFits(type: BoxFileDecl["type"], content: string): boolean {
   switch (type) {
@@ -323,7 +470,7 @@ export function applyFacts(f: FamilyDecl, box: string, facts: unknown, now: numb
   const refused: string[] = [];
   if (!Array.isArray(facts)) return ["read() n'a pas rendu une liste"];
   let s = boxes.get(key(f.id, box));
-  if (!s) { s = { online: null, disabled: false, forgotten: false, firmware: null, board: null, latest: null, trial: null, previous: null, update: null, actions: new Map(), health: {}, network: {}, devices: new Map(), early: new Map(), events: [] }; boxes.set(key(f.id, box), s); }
+  if (!s) { s = { online: null, disabled: false, forgotten: false, firmware: null, board: null, latest: null, trial: null, previous: null, update: null, actions: new Map(), health: {}, network: {}, devices: new Map(), early: new Map(), lists: new Map(), events: [] }; boxes.set(key(f.id, box), s); }
   for (const x of facts) {
     if (!isObj(x)) { refused.push("fait : objet attendu"); continue; }
     switch (x.fact) {
@@ -438,6 +585,45 @@ export function applyFacts(f: FamilyDecl, box: string, facts: unknown, now: numb
         for (const w of waiting) w(x.content);
         break;
       }
+      case FACT.list: {
+        const decl = (f.boxLists ?? []).find((d) => d.id === x.list);
+        if (!decl) { refused.push(`liste non declaree (${String(x.list)})`); break; }
+        const prev = s.lists.get(decl.id) ?? { items: null, options: {} };
+        // options : seulement celles des choix sans options fixes ; une cle absente garde les siennes
+        let options: ListOptions = prev.options;
+        if (x.options !== undefined) {
+          if (!isObj(x.options)) { refused.push(`liste ${decl.id} : options en objet`); break; }
+          const next: Record<string, readonly ListChoiceOption[]> = { ...prev.options };
+          let bad: string | null = null;
+          for (const [k, o] of Object.entries(x.options)) {
+            const field = decl.fields.find((d) => d.key === k);
+            const opts = asChoiceOptions(o);
+            if (!field || field.kind !== LIST_FIELD.choice || field.options !== undefined || !opts) { bad = k; break; }
+            next[k] = opts;
+          }
+          if (bad !== null) { refused.push(`liste ${decl.id} : options refusees pour « ${bad} »`); break; }
+          options = next;
+        }
+        let items = prev.items;
+        if (x.items !== undefined) {
+          // la liste ENTIERE ou rien : renvoyee amputee, elle effacerait sur le boitier ce qu'on n'a pas su lire
+          const r = checkListItems(decl, options, x.items, LIST_CHECK.read);
+          if ("error" in r) { refused.push(`liste ${decl.id} refusee : ${r.error}`); break; }
+          items = r.items;
+        }
+        s.lists.set(decl.id, { items, options });
+        // une liste RETENUE rejouee par le broker (reconnexion du relais) met l'etat a jour, mais ne repond
+        // pas a l'envoi en cours : seule une publication du moment le confirme
+        if (x.items !== undefined && !retained) answerList(f.id, box, decl.id, { answer: LIST_ANSWER.saved });
+        break;
+      }
+      case FACT.listRefused: {
+        const decl = (f.boxLists ?? []).find((d) => d.id === x.list);
+        if (!decl || !isText(x.reason)) { refused.push(`refus de liste : liste non declaree ou raison fr et en absente (${String(x.list)})`); break; }
+        if (retained) { refused.push(`refus de la liste ${decl.id} retenu sur le broker : refuse (il y resterait)`); break; }
+        answerList(f.id, box, decl.id, { answer: LIST_ANSWER.refused, reason: x.reason });
+        break;
+      }
       default: refused.push(`fait inconnu « ${String(x.fact)} »`);
     }
   }
@@ -486,12 +672,12 @@ export function buildCommand(f: FamilyDecl, target: CommandTarget, control: stri
 }
 
 /** Commande traduite par une famille : bornee a `<racine>/<boitier>/` avant d'etre publiee. */
-function checkCommand(f: FamilyDecl, box: string, cmd: unknown): { topic: string; payload: string; retain: boolean } | { error: string } {
+function checkCommand(f: FamilyDecl, box: string, cmd: unknown, payloadMax = PAYLOAD_MAX): { topic: string; payload: string; retain: boolean } | { error: string } {
   if (!isObj(cmd)) return { error: "commande non prise en charge" };
   // segments simples, et aucun fait seulement de points (`..` remonterait vers un autre boitier)
   if (typeof cmd.path !== "string" || cmd.path.length > PATH_MAX || !PATH_RE.test(cmd.path) || cmd.path.split("/").some((s) => /^\.+$/.test(s)))
     return { error: "chemin de commande refuse" };
-  if (typeof cmd.payload !== "string" || cmd.payload.length > PAYLOAD_MAX) return { error: "charge refusee" };
+  if (typeof cmd.payload !== "string" || cmd.payload.length > payloadMax) return { error: "charge refusee" };
   return { topic: `${f.topicRoot}/${box}/${cmd.path}`, payload: cmd.payload, retain: cmd.retain === true };
 }
 
@@ -507,6 +693,53 @@ export function buildFileRequest(f: FamilyDecl, box: string, file: string): { to
   if ("error" in r) return r;
   return r.retain ? { error: "demande de fichier retenue : refusee" } : r;
 }
+
+/** Envoi d'une liste du boitier (un `boxLists` de sa famille), modifiee par un utilisateur : verifiee
+ *  ENTIERE contre son schema et les options que le boitier a donnees (checkListItems), traduite par la
+ *  famille, puis bornee au boitier comme une commande. Jamais retenue : rejouee a chaque connexion, elle
+ *  ecraserait ce qui a change depuis sur le boitier. Refusee tant que le boitier n'a pas publie la
+ *  liste : on ne connait ni ses options, ni ce qu'on remplacerait. */
+export function buildListWrite(f: FamilyDecl, box: string, list: string, items: unknown): { topic: string; payload: string; retain: boolean } | { error: string } {
+  if (!NAME_RE.test(box)) return { error: "boitier invalide" };
+  const decl = (f.boxLists ?? []).find((d) => d.id === list);
+  const writer = listWriters.get(f);
+  if (!decl || !writer) return { error: "liste du boitier inconnue" };
+  const st = boxState(f.id, box)?.lists.get(decl.id);
+  if (!st || st.items === null) return { error: "liste pas encore recue du boitier" };
+  const r = checkListItems(decl, st.options, items, LIST_CHECK.write);
+  if ("error" in r) return r;
+  let cmd: unknown;
+  try { cmd = writer({ box }, decl.id, r.items); }
+  catch (e) { return { error: `la famille a refuse : ${e instanceof Error ? e.message : String(e)}` }; }
+  const c = checkCommand(f, box, cmd, LIST_PAYLOAD_MAX);
+  if ("error" in c) return c;
+  return c.retain ? { error: "envoi de liste retenu : refuse" } : c;
+}
+
+/** Envoyer une liste au boitier et attendre sa reponse : seul chemin du portail vers writeList() (la
+ *  route /api/boitier/list l'appelle, apres avoir verifie que le boitier est a ce compte). `publish` :
+ *  le relais ; `online` : le boitier est joignable. */
+export async function sendBoxList(f: FamilyDecl, box: string, list: string, items: unknown,
+  io: { online: boolean; publish: (topic: string, payload: string, retain: boolean) => void; timeoutMs: number }): Promise<ListSendResult> {
+  if (!io.online) return { outcome: LIST_SEND.offline };
+  // UN envoi a la fois par liste d'un boitier : sa reponse ne dit pas a quel envoi elle repond, un
+  // second envoi en attente prendrait pour lui la reponse au premier
+  const k = listKey(f.id, box, list);
+  if (listSending.has(k)) return { outcome: LIST_SEND.busy };
+  const r = buildListWrite(f, box, list, items);
+  if ("error" in r) return { outcome: LIST_SEND.invalid, error: r.error };
+  listSending.add(k);
+  try {
+    // s'inscrire AVANT de publier : la reponse peut arriver aussitot
+    const answer = awaitListAnswer(f.id, box, list, io.timeoutMs);
+    try { io.publish(r.topic, r.payload, r.retain); } catch { listWaiters.delete(k); return { outcome: LIST_SEND.relayDown }; }
+    const a = await answer;
+    if (a === null) return { outcome: LIST_SEND.noAnswer };
+    return a.answer === LIST_ANSWER.saved ? { outcome: LIST_SEND.saved } : { outcome: LIST_SEND.refused, reason: a.reason };
+  } finally { listSending.delete(k); }
+}
+/** Listes dont un envoi attend la reponse du boitier (cle famille/boitier/liste). */
+const listSending = new Set<string>();
 
 /** Ordre de s'oublier, pour un boitier retire de son compte : traduit par la famille, borne au boitier
  *  comme une commande, et TOUJOURS retenu (un boitier hors ligne le recoit a sa reconnexion). null : la

@@ -2,7 +2,8 @@
 // pas des chaines ecrites a la main (regle « pas de texte litteral dans le code »). Le cloud ne recode
 // pas les types : ils viennent de ce que le DEVICE declare (profiles.json cote firmware).
 
-import type { KindDecl, ControlValue } from '@opencloudapp/core/family-contract.js';
+import type { KindDecl, ControlValue, BoxListDecl, ListItem } from '@opencloudapp/core/family-contract.js';
+import type { ListOptions } from '@opencloudapp/core/record-list.js';
 import type { SettingValue } from '@opencloudapp/core/plugin-contract.js';
 /** Type d'appareil tel que sa FAMILLE le declare (nom, icone, controles de sa carte). */
 export type DeviceKind = KindDecl;
@@ -67,6 +68,8 @@ export type Boitier = {
   actions?: readonly { id: string; label: { fr: string; en: string }; confirm?: { fr: string; en: string } }[];
   /** fichiers que le boitier rend a la demande (declares par sa famille, ex. sa sauvegarde) */
   files?: readonly { id: string; label: { fr: string; en: string } }[];
+  /** listes que le boitier garde (schema declare par sa famille), avec ce qu'il en a publie */
+  lists?: readonly BoxListView[];
   uptime?: string;
   radios?: string;       // ex. "868 · 433"
   /** derniere activite vue par le relais (ms), null si jamais vu */
@@ -84,3 +87,7 @@ export type Account = {
   boitiers: number;
   cap: number;
 };
+
+/** Une liste du boitier, pour son editeur : le schema que declare sa famille, les elements tels que le
+ *  boitier les a publies (null : pas encore), et les options de ses choix qu'il a donnees. */
+export type BoxListView = BoxListDecl & { items: readonly ListItem[] | null; options: ListOptions };

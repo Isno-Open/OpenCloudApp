@@ -52,6 +52,8 @@ le plugin rend une liste de faits, que le cœur vérifie avant de les appliquer 
 | `event` | niveau (info ou alerte), code, texte FR et EN, appareil éventuel | notifications, journal |
 | `gone` | appareil retiré du boîtier | sa carte disparaît |
 | `file` | fichier demandé au boîtier (`boxFiles`) et son contenu | téléchargement, jamais gardé |
+| `list` | une liste du boîtier (`boxLists`) : ses éléments, et les options de ses choix qui dépendent de lui | l'éditeur de la liste, sur la page du boîtier |
+| `listRefused` | le boîtier refuse la dernière liste envoyée, et dit pourquoi | le refus, affiché sous l'éditeur |
 
 **Installation en cours.** Une famille dont le firmware publie l'avancement d'une mise à jour le rend
 dans `update` : `{ inProgress: true, percent: 35 }` pendant l'installation, `{ inProgress: false }`
@@ -79,6 +81,87 @@ requêtes qui l'attendent, puis oublié ; une réponse arrivée en message reten
 qu'elle resterait stockée sur le broker. Une sauvegarde porte de quoi commander les appareils (les
 trames de référence des télécommandes, pour OpenProfalux) : elle ne doit vivre que chez son
 propriétaire.
+
+### Listes du boîtier : `boxLists` et `writeList(target, list, items)`
+
+Certaines données vivent dans le boîtier sous forme de **liste d'éléments** qu'il applique lui-même,
+sans Internet : les programmes horaires des volets, demain la programmation d'un poêle. La famille en
+déclare le **schéma**, et le portail dessine l'éditeur sans rien savoir du domaine : une ligne repliée
+par élément, une ligne ouverte en édition, l'ajout, le compteur `n / max`, puis une barre « Envoyer au
+boîtier » / « Annuler les changements ». Chaque liste a son onglet sur la page du boîtier.
+
+```ts
+boxLists: [{
+  id: "horaires",                                   // identifiant (l'onglet est `#liste:horaires`)
+  label: { fr: "Horaires", en: "Schedules" },       // nom de l'onglet
+  hint: { fr: "Le boîtier ouvre et ferme…", en: "…" },   // phrase en tête de l'onglet (facultative)
+  addLabel: { fr: "Ajouter un programme", en: "Add a schedule" },
+  max: 16,                                          // nombre maximal d'éléments (1 à 64)
+  enabled: "enabled",                               // case montrée en interrupteur sur la ligne (facultatif)
+  fields: [
+    { kind: "toggle", key: "enabled", label: { fr: "Actif", en: "Active" } },
+    { kind: "choice", key: "device", label: { fr: "Appareil", en: "Device" } },     // options : du boîtier
+    { kind: "choice", key: "order", label: { fr: "Ordre", en: "Command" },
+      options: [{ value: "open", label: { fr: "Ouvrir", en: "Open" } }, { value: "position", label: { fr: "Position", en: "Position" } }] },
+    { kind: "number", key: "position", label: { fr: "Fermeture", en: "Closing" }, min: 0, max: 100, step: 1, unit: "%",
+      visibleWhen: { field: "order", equals: ["position"] } },
+    { kind: "time", key: "time", label: { fr: "Heure", en: "Time" } },
+    { kind: "weekdays", key: "days", label: { fr: "Jours", en: "Days" } },
+    { kind: "toggle", key: "vary", label: { fr: "Heure variable", en: "Random offset" }, short: { fr: "heure variable", en: "random" } },
+  ],
+  defaults: { enabled: true, order: "open", time: "07:00", days: 0b0011111 },
+}],
+writeList(target, list, items) { return { path: "schedule/set", payload: JSON.stringify(items) }; },
+```
+
+**Les champs sont des types génériques**, fixés par le cœur (`LIST_FIELD`), comme les contrôles des
+cartes :
+
+| Champ | Paramètres | Valeur |
+|---|---|---|
+| `number` | `min`, `max`, `step`, `unit` facultative | nombre dans ses bornes, sur un pas |
+| `date` | | `AAAA-MM-JJ`, une date qui existe |
+| `time` | | `HH:MM`, de `00:00` à `23:59` |
+| `weekdays` | | masque de 7 bits, lundi = bit 0, dimanche = bit 6 ; l'éditeur offre les raccourcis semaine, week-end, tous les jours (`WEEKDAY_PRESET`) |
+| `choice` | `options` facultatives : `{ value, label, group? }` | une des valeurs des options |
+| `toggle` | | `true` ou `false` |
+| `text` | `maxLength` (1 à 200) | texte borné |
+
+Chaque champ peut porter une aide (`hint`) et un libellé court pour la ligne repliée (`short`).
+
+- **Options d'un choix.** Fixes (dans le schéma) : l'éditeur les dessine en boutons segmentés ; un
+  vocabulaire court s'y prête (ouvrir, fermer, position). Absentes : elles dépendent du boîtier (ses
+  appareils) et arrivent avec le fait `list`, en `options` par clé de champ ; l'éditeur les dessine en
+  liste déroulante, rangées sous leurs intertitres `group` (« Volets », « Centrales »).
+- **Visibilité conditionnelle.** `visibleWhen: { field, equals }` : le champ n'existe dans un élément
+  que si `field`, un choix ou une case déclarés **avant** lui, vaut l'une des valeurs `equals`. Masqué,
+  il n'a pas de valeur : un boîtier qui en publie une la voit écartée, un envoi qui en porte une est
+  refusé.
+- **Ligne repliée.** L'interrupteur (`enabled`), la première heure (ou date) alignée à droite, les
+  puces du premier champ de jours, puis un résumé : les autres champs visibles dans l'ordre déclaré,
+  le premier en gras, et le libellé court des cases cochées.
+
+**La liste affichée est toujours celle du boîtier.** Il la publie (fait `list`, retenu, avec `items`
+la liste **entière**, et éventuellement `options`) ; le portail la vérifie contre le schéma et la garde
+en mémoire, rien de plus. Un élément hors schéma fait refuser **tout** le fait, et la liste d'avant
+reste : renvoyée amputée, la liste effacerait sur le boîtier ce que le portail n'a pas su lire. Un fait
+peut ne porter que les options.
+
+**Envoyer.** « Envoyer au boîtier » part avec la liste entière. Le serveur vérifie la propriété du
+boîtier comme pour toute commande, puis **vérifie la liste contre le schéma** (nombre d'éléments, champs
+connus, champs visibles présents et dans leurs bornes, options connues, champs masqués absents) ; une
+liste refusée n'atteint jamais le plugin. `writeList` la traduit en un message, jamais retenu (rejoué
+à chaque connexion, il écraserait ce qui a changé depuis sur le boîtier), d'au plus 8 Ko. Le portail
+attend ensuite au plus 20 s la réponse du boîtier : sa liste republiée (fait `list`), et l'éditeur dit
+« Enregistré par le boîtier », ou un refus (fait `listRefused`, non retenu, avec sa raison en français
+et en anglais), affiché tel quel. Tant que le boîtier n'a pas publié la liste, l'envoi est refusé.
+Une liste retenue que le broker rejoue pendant l'attente (le relais s'est reconnecté) met l'état à jour
+mais ne vaut pas réponse : seule une publication du moment confirme l'envoi. Un seul envoi d'une même liste attend à la fois : la réponse du boîtier ne dit pas à quel envoi elle
+répond, un second envoi est donc refusé tant que le premier attend. Hors ligne, la liste reste
+lisible, sans se modifier.
+
+`writeList` n'apparaît pas dans la famille que le registre rend : le portail ne l'appelle que par sa
+vérification (`device-families.ts`, `buildListWrite`).
 
 ### Les cartes : un vocabulaire fixé par le cœur
 

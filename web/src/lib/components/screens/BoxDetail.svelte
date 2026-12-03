@@ -1,6 +1,7 @@
 <script lang="ts">
-  // Ecran d'un boitier : onglets Configuration (lecture seule), Appareils (les reglages de chacun) et Gerer (renommer, supprimer avec
-  // confirmation dans la page).
+  // Ecran d'un boitier : onglets Configuration (lecture seule), Appareils (les reglages de chacun), un
+  // onglet par groupe d'appareils et par liste que declare sa famille (ex. Telecommandes, Horaires), et
+  // Gerer (renommer, supprimer avec confirmation dans la page).
   import KeyValue from '#lib/components/ui/KeyValue.svelte';
   import Field from '#lib/components/ui/Field.svelte';
   import ErrorText from '#lib/components/ui/ErrorText.svelte';
@@ -13,6 +14,7 @@
   import { KIND_PLACE } from '@opencloudapp/core/family-contract.js';
   import DeviceCard from '#lib/components/devices/DeviceCard.svelte';
   import DeviceList from '#lib/components/devices/DeviceList.svelte';
+  import BoxListEditor from '#lib/components/lists/BoxListEditor.svelte';
   import { relativeTime } from '#lib/time.ts';
   import { invalidateAll } from '$app/navigation';
 
@@ -77,6 +79,9 @@
   }
 
   const TAB = { cfg: 'cfg', devices: 'devices', manage: 'manage' } as const;
+  // ancre de l'onglet d'une liste : prefixee par un signe qu'aucun identifiant de type ne porte, pour ne
+  // jamais tomber sur un onglet fixe ni sur celui d'un groupe d'appareils
+  const listTab = (id: string): string => `liste:${id}`;
   let tab = $state<string>(TAB.cfg);
   // appareils que la famille range sur la page du boitier : un onglet par groupe (ex. Telecommandes),
   // dans l'ordre ou ils apparaissent
@@ -112,7 +117,15 @@
   }
 </script>
 
-<SubTabs label={s.tabConfig} bind:current={tab} items={[{ id: TAB.cfg, label: s.tabConfig }, { id: TAB.devices, label: s.tabDevices }, ...groups.map((g) => ({ id: g.id, label: g.label })), { id: TAB.manage, label: s.tabManage }]} />
+<SubTabs label={s.tabConfig} bind:current={tab} items={[{ id: TAB.cfg, label: s.tabConfig }, { id: TAB.devices, label: s.tabDevices }, ...groups.map((g) => ({ id: g.id, label: g.label })),
+  ...(b.lists ?? []).map((l) => ({ id: listTab(l.id), label: l.label[lang] })), { id: TAB.manage, label: s.tabManage }]} />
+
+<!-- les listes que le boitier garde (programmes horaires...), dessinees depuis le schema de sa famille -->
+{#each b.lists ?? [] as l (l.id)}
+  <div class="subpanel" data-panel={listTab(l.id)} hidden={tab !== listTab(l.id)}>
+    <BoxListEditor list={l} boxId={b.id} online={b.online} {lang} />
+  </div>
+{/each}
 
 {#each groups as g (g.id)}
   <div class="subpanel" data-panel={g.id} hidden={tab !== g.id}>

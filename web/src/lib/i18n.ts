@@ -39,6 +39,12 @@ interface S {
   onTrial: string; previousVersion: string; confirmAction: string; actionError: string; actionSent: string;
   wifiSignal: string; wifiNetwork: string; ipAddress: string; localBroker: string; memory: string; memoryValue: (free: number, min: number) => string; lastReset: string; uptimeValue: (s: number) => string; radios: string; firmware: string; upToDate: string; updateAvailable: string; installing: (percent: number | null) => string;
   boxFiles: string; boxFilesNote: string; fileWaiting: string; fileDone: string; fileError: string;
+  // listes du boitier (editeur generique, schema declare par sa famille)
+  listSend: string; listRevert: string; listDirty: string; listClean: string; listSending: string; listSaved: string;
+  listRefusedTitle: string; listRefusedNote: string; listNoAnswer: string; listSendError: string; listInvalid: (why: string) => string;
+  listOfflineTitle: string; listOfflineNote: string; listBusy: string; listNotLoaded: string; listEmpty: string; listPaused: string; listActive: string;
+  listDuplicate: string; listRemove: string; listFull: (max: number) => string;
+  weekdayShort: readonly string[]; weekdayLong: readonly string[]; weekdaysWeek: string; weekdaysWeekend: string; weekdaysAll: string;
   boxName: string; boxNameHint: string; deleteTitle: string; deleteNote: string; deleteBtn: string;
   confirmDelete: (name: string) => string; yesDelete: string; cancel: string; renameError: string; deleteError: string; nameTaken: (name: string) => string;
   // vue ajouter
@@ -127,6 +133,16 @@ export const STRINGS = {
     boxFiles: 'Sauvegarde',
     boxFilesNote: "La carte envoie le fichier au moment où vous le demandez ; le portail vous le transmet sans en garder de copie. La restauration se fait dans l'interface locale de la carte.",
     fileWaiting: 'Demande à la carte…', fileDone: 'Fichier téléchargé.', fileError: 'La carte n’a pas envoyé le fichier.',
+    listSend: 'Envoyer au boîtier', listRevert: 'Annuler les changements', listDirty: 'Modifié, pas encore envoyé.', listClean: 'Telle que le boîtier l’a envoyée.',
+    listSending: 'Envoyé, en attente de la réponse du boîtier…', listSaved: 'Enregistré par le boîtier.',
+    listRefusedTitle: 'Refusé par le boîtier', listRefusedNote: 'Rien n’a changé sur le boîtier.',
+    listNoAnswer: 'Le boîtier n’a pas répondu. La liste affichée reste celle qu’il a envoyée ; vos changements sont gardés ici.',
+    listSendError: 'Envoi impossible.', listInvalid: (why) => `Liste refusée par le portail : ${why}.`,
+    listBusy: 'Un autre envoi de cette liste attend encore la réponse du boîtier. Réessayez dans un instant.', listOfflineTitle: 'Boîtier hors ligne', listOfflineNote: 'La liste reste lisible telle qu’il l’a envoyée la dernière fois ; la modifier attend son retour.',
+    listNotLoaded: 'Le boîtier n’a pas encore envoyé cette liste.', listEmpty: 'La liste est vide.', listPaused: 'en pause', listActive: 'Actif',
+    listDuplicate: 'Dupliquer', listRemove: 'Supprimer', listFull: (m) => `${m} au plus`,
+    weekdayShort: ['L', 'M', 'M', 'J', 'V', 'S', 'D'], weekdayLong: ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'],
+    weekdaysWeek: 'semaine', weekdaysWeekend: 'week-end', weekdaysAll: 'tous les jours',
     boxName: "Nom de l'appareil", boxNameHint: 'Nom affiché (ex. Maison 1, Résidence…)',
     deleteTitle: "Supprimer l'appareil",
     deleteNote: "Retire l'appareil et ses volets de ce compte. Le matériel local et Home Assistant ne sont pas touchés. L'appairage cloud devra être refait.",
@@ -247,6 +263,16 @@ export const STRINGS = {
     boxFiles: 'Backup',
     boxFilesNote: 'The box sends the file when you ask for it; the portal passes it on without keeping a copy. Restoring is done in the box’s local interface.',
     fileWaiting: 'Asking the box…', fileDone: 'File downloaded.', fileError: 'The box did not send the file.',
+    listSend: 'Send to the box', listRevert: 'Discard changes', listDirty: 'Changed, not sent yet.', listClean: 'As the box sent it.',
+    listSending: 'Sent, waiting for the box to answer…', listSaved: 'Saved by the box.',
+    listRefusedTitle: 'Refused by the box', listRefusedNote: 'Nothing changed on the box.',
+    listNoAnswer: 'The box did not answer. The list shown is still the one it sent; your changes are kept here.',
+    listSendError: 'Could not send.', listInvalid: (why) => `List refused by the portal: ${why}.`,
+    listBusy: 'Another send of this list is still waiting for the box to answer. Try again in a moment.', listOfflineTitle: 'Box offline', listOfflineNote: 'The list stays readable as the box last sent it; editing waits for it to come back.',
+    listNotLoaded: 'The box has not sent this list yet.', listEmpty: 'The list is empty.', listPaused: 'paused', listActive: 'Active',
+    listDuplicate: 'Duplicate', listRemove: 'Remove', listFull: (m) => `${m} at most`,
+    weekdayShort: ['M', 'T', 'W', 'T', 'F', 'S', 'S'], weekdayLong: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+    weekdaysWeek: 'weekdays', weekdaysWeekend: 'weekend', weekdaysAll: 'every day',
     boxName: 'Device name', boxNameHint: 'Display name (e.g. Home 1, Seaside…)',
     deleteTitle: 'Delete the device',
     deleteNote: 'Removes the device and its shutters from this account. Local hardware and Home Assistant are untouched. Cloud pairing will need to be redone.',
