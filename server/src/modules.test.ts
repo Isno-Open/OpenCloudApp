@@ -149,21 +149,25 @@ test("notifications : sujet du module, droit a l'option, sujets coches par appar
   assert.throws(() => push.declareTopic("mod-x", { id: "mod-y.vol", label: T("x") }), /sujet de notification invalide/);
   let granted = true;
   const grant = async (): Promise<boolean> => granted;
-  const sub = (n: string): unknown => ({ endpoint: `https://push.exemple/${n}`, keys: { p256dh: "AbC-_d", auth: "xYz" } });
+  const sub = (n: string): unknown => ({ endpoint: `https://fcm.googleapis.com/fcm/send/${n}`, keys: { p256dh: "AbC-_d", auth: "xYz" } });
+  // une adresse qui n'est pas celle d'un service d'envoi des navigateurs est refusee (le portail n'y enverrait rien)
+  for (const bad of ["https://intranet.local/x", "https://fcm.googleapis.com.exemple/x", "https://fcm.googleapis.com:8443/x", "https://evilfcm.googleapis.com.attaquant.fr/x"])
+    assert.equal(await push.subscribe("a@exemple.fr", { endpoint: bad, keys: { p256dh: "a", auth: "b" } }, [], store, grant), null, bad);
   assert.deepEqual(await push.subscribe("a@exemple.fr", sub("t1"), ["mod-x.alerte", "inconnu"], store, grant), ["mod-x.alerte"]);
   assert.deepEqual(await push.subscribe("a@exemple.fr", sub("t2"), ["mod-x.info"], store, grant), ["mod-x.info"]);
   assert.equal(await push.subscribe("a@exemple.fr", { endpoint: "http://non-chiffre", keys: { p256dh: "a", auth: "b" } }, [], store, grant), null);
   const sent: string[] = [];
   const send = async (s: { endpoint: string }, payload: string): Promise<number> => { sent.push(`${s.endpoint} ${payload}`); return s.endpoint.endsWith("t1") ? 201 : 410; };
+  const short = (x: string): string => x.replace("https://fcm.googleapis.com/fcm/send/", "https://push.exemple/");
   assert.equal(await push.notifyAccount("mod-x", "a@exemple.fr", { topic: "mod-x.alerte", title: "Volet", body: "non transmis", url: "/module/x" }, store, send, grant), 1);
-  assert.deepEqual(sent, ['https://push.exemple/t1 {"title":"Volet","body":"non transmis","url":"/module/x"}'], "seul l'appareil qui a coche le sujet");
+  assert.deepEqual(sent.map(short), ['https://push.exemple/t1 {"title":"Volet","body":"non transmis","url":"/module/x"}'], "seul l'appareil qui a coche le sujet");
   await assert.rejects(() => push.notifyAccount("mod-y", "a@exemple.fr", { topic: "mod-x.alerte", title: "x", body: "" }, store, send, grant), /sujet non declare/);
   await assert.rejects(() => push.notifyAccount("mod-x", "a@exemple.fr", { topic: "mod-x.info", title: "x", body: "", url: "//ailleurs.exemple" }, store, send, grant), /adresse/);
   granted = false; sent.length = 0;
   assert.equal(await push.notifyAccount("mod-x", "a@exemple.fr", { topic: "mod-x.alerte", title: "x", body: "" }, store, send, grant), 0);
   assert.deepEqual(sent, [], "sans droit a l'option, rien ne part");
   await push.notifyAccount("mod-x", "a@exemple.fr", { topic: "mod-x.info", title: "x", body: "" }, store, send, grant);
-  assert.equal(await store.getPushSubscription("https://push.exemple/t2"), null, "410 : abonnement retire");
+  assert.equal(await store.getPushSubscription("https://fcm.googleapis.com/fcm/send/t2"), null, "410 : abonnement retire");
   assert.deepEqual((await push.topicsFor("a@exemple.fr", grant)).map((t) => t.id), ["mod-x.info"]);
 });
 

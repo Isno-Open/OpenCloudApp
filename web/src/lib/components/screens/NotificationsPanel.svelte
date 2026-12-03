@@ -97,7 +97,7 @@
 </script>
 
 {#if topics.length}
-  <Panel title={m.notifTitle}>
+  <Panel title={m.notifTitle} spaced>
     {#if !push}
       <p class="note">{m.notifUnavailable}</p>
     {:else if device === DEVICE.unsupported}

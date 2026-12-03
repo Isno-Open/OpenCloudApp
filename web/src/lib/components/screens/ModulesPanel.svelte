@@ -11,7 +11,7 @@
   const s = $derived(t(lang));
 </script>
 
-<Panel title={m.modulesTitle} readonlyLabel={s.readonly}>
+<Panel title={m.modulesTitle} readonlyLabel={s.readonly} spaced>
   {#if options.length}
     <ul class="mods">
       {#each options as o (o.id)}

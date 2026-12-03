@@ -22,6 +22,7 @@ MUTATIONS = [
     ("server/src/plugin-data.ts", "checkKey(key), encodeValue(value)),", "key, JSON.stringify(value) ?? \"null\"),"),
     ("server/src/store-sqlite.ts", "    db.prepare(\"DELETE FROM plugin_data WHERE account_id = ?\").run(a);\n", ""),
     # notifications : sujet du module, droit a l'option, abonnement perime retire
+    ("server/src/push.ts", "if (!o || !keys || !isEndpoint(o.endpoint) ||", "if (!o || !keys || typeof o.endpoint !== \"string\" ||"),
     ("server/src/push.ts", "  const n = asNotification(plugin, raw);", "  const n = raw as ModuleNotification;"),
     ("server/src/push.ts", "  if (!t || !(await allowed(t, account, grant))) return 0;", "  if (!t) return 0;"),
     ("server/src/push.ts", "      if (GONE_STATUS.includes(status)) await io.removePushSubscription(s.endpoint);", "      if (GONE_STATUS.includes(status)) void 0;"),

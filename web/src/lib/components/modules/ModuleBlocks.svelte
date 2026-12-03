@@ -109,7 +109,8 @@
 </div>
 
 <style>
-  .mod-blocks { display: grid; gap: .9rem; align-content: start; }
+  /* une seule colonne qui ne s'elargit pas a son contenu : l'historique defile en largeur dans son cadre */
+  .mod-blocks { display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem; align-content: start; }
   .mod-blocks .note, .mod-blocks .sect-label, .mod-blocks .filters { margin: 0; }
   .facts { display: grid; gap: .4rem; max-width: 26rem; }
   .day { display: grid; gap: .7rem; padding: .85rem .9rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-elev); }

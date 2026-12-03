@@ -28,7 +28,8 @@
     const r = await postJson('/api/module/panel', { scope, plugin: p.plugin, panel: p.id, device_id: boxId, slug, values: v, lang }, m.saveError, (b) => b);
     const said = field(r.ok ? r.data : r.body, 'message');
     if (typeof said === 'string' && said) message = said; else if (!r.ok) message = r.error;
-    if (r.ok) { values = { ...v }; await invalidateAll(); }
+    // enregistre : le formulaire reprend les valeurs que le module a gardees (il a pu les borner ou en changer)
+    if (r.ok) { await invalidateAll(); values = { ...p.values }; formKey++; }
     return r.ok;
   }
 

@@ -52,12 +52,14 @@ export async function devicePanels(account: string, lang: Lang, boxId: string): 
   const d = await findDevice(boxId, account);
   if (!d) return {};
   const box = moduleBox(d, deviceOnline(d.firmware, d.deviceId));
-  const out: Record<string, { panels: PanelData[]; badges: string[] }> = {};
+  // une Map : un identifiant d'appareil comme « constructor » ne tombe pas sur une propriete heritee
+  const out = new Map<string, { panels: PanelData[]; badges: string[] }>();
   for (const device of box.devices) {
     for (const p of deviceModulePanels()) {
       if (!p.applies(box, device)) continue;
       const ok = await granted(account, p.option);
-      const slot = (out[device.id] ??= { panels: [], badges: [] });
+      let slot = out.get(device.id);
+      if (!slot) { slot = { panels: [], badges: [] }; out.set(device.id, slot); }
       const ctx = { account, lang, box, device };
       const data: PanelData = { plugin: p.plugin, id: p.id, label: p.label[lang], hint: null, withOption: p.option !== undefined, included: ok,
         fields: ok ? [...p.fields] : [], values: {}, blocks: [], geo: null };
@@ -73,7 +75,7 @@ export async function devicePanels(account: string, lang: Lang, boxId: string): 
       slot.panels.push(data);
     }
   }
-  return out;
+  return Object.fromEntries(out);
 }
 
 /** Panneaux d'un boitier du compte (onglet Gerer). */

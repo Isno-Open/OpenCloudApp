@@ -81,16 +81,26 @@ export function pushSubject(): string | null {
 }
 
 // ── Abonnements ──
+/** Les services d'envoi des navigateurs : seule destination permise d'une notification. Une adresse que donne le
+ *  navigateur n'est pas crue sur parole : le portail ferait sinon des requetes vers n'importe quel serveur https
+ *  (y compris interne) au nom d'un compte. Chrome, Edge, Opera (FCM), Firefox (Mozilla), Safari (Apple),
+ *  Windows (WNS). Un service absent d'ici s'ajoute ici. */
+export const PUSH_SERVICE_HOSTS = ["fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com", "notify.windows.com"] as const;
+/** L'adresse vise-t-elle un service d'envoi connu (l'hote lui-meme, ou l'un de ses sous-domaines), en https sur le
+ *  port par defaut ? */
+export function isPushService(endpoint: string): boolean {
+  let u: URL;
+  try { u = new URL(endpoint); } catch { return false; }
+  if (u.protocol !== "https:" || u.port !== "" || u.username !== "" || u.password !== "") return false;
+  return PUSH_SERVICE_HOSTS.some((h) => u.hostname === h || u.hostname.endsWith(`.${h}`));
+}
 const isB64url = (v: unknown, max: number): v is string => typeof v === "string" && v.length > 0 && v.length <= max && /^[A-Za-z0-9_-]+=*$/.test(v);
-const isHttps = (v: unknown): v is string => {
-  if (typeof v !== "string" || v.length > PUSH_LIMIT.endpoint) return false;
-  try { return new URL(v).protocol === "https:"; } catch { return false; }
-};
+const isEndpoint = (v: unknown): v is string => typeof v === "string" && v.length <= PUSH_LIMIT.endpoint && isPushService(v);
 /** Lit l'abonnement que donne le navigateur (PushSubscription.toJSON()), ou null s'il est mal forme. */
 export function asSubscription(raw: unknown): { endpoint: string; p256dh: string; auth: string } | null {
   const o = isObj(raw) ? raw : null;
   const keys = o && isObj(o.keys) ? o.keys : null;
-  if (!o || !keys || !isHttps(o.endpoint) || !isB64url(keys.p256dh, PUSH_LIMIT.key) || !isB64url(keys.auth, PUSH_LIMIT.key)) return null;
+  if (!o || !keys || !isEndpoint(o.endpoint) || !isB64url(keys.p256dh, PUSH_LIMIT.key) || !isB64url(keys.auth, PUSH_LIMIT.key)) return null;
   return { endpoint: o.endpoint, p256dh: keys.p256dh, auth: keys.auth };
 }
 
@@ -168,7 +178,8 @@ export async function sendTest(account: string, endpoint: unknown, text: { title
 async function deliver(account: string, n: ModuleNotification, pick: (s: PushSubscriptionRow) => boolean, io: PushStore, send: PushSender): Promise<number> {
   const payload = JSON.stringify({ title: n.title, body: n.body, url: n.url ?? "/" });
   let reached = 0;
-  for (const s of (await io.listPushSubscriptions(account)).filter(pick)) {
+  // une adresse gardee qui n'est plus celle d'un service connu (liste changee) n'est pas visee
+  for (const s of (await io.listPushSubscriptions(account)).filter((x) => pick(x) && isPushService(x.endpoint))) {
     try {
       const status = await send(s, payload);
       if (GONE_STATUS.includes(status)) await io.removePushSubscription(s.endpoint);
