@@ -59,6 +59,17 @@ beforeEach(() => {
   applyMessage("fm/b1/salon/attrs", "", false, 1);
 });
 
+test("evenements : le compte d'un boitier vient du magasin, branche a son demarrage", async () => {
+  // b3 appartient a B dans le magasin, et le resolveur des essais ne le connait pas : seul le magasin le dit
+  await store.addDevice({ deviceId: "b3", accountId: "b@exemple.fr", name: "Atelier", firmware: "fam-mod" });
+  await store.init();
+  await flush(); events.length = 0;
+  applyMessage("fm/b3/status", "offline", false, 20);
+  await flush();
+  assert.deepEqual(events.map((e) => [e.kind, e.box, e.account]), [[BOX_EVENT.presence, "b3", "b@exemple.fr"]]);
+  await store.removeDevice("b3", "b@exemple.fr");
+});
+
 test("evenements : etat, presence et evenement en direct, rattaches au compte ; rien pour un retenu ni sans compte", async () => {
   await flush(); events.length = 0;
   applyMessage("fm/b1/salon/pos", "40", false, 10);

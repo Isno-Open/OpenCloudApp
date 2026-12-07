@@ -42,6 +42,9 @@ MUTATIONS = [
     ("server/src/device-families.ts", "s.features.set(id, on);", "void on;"),
     ("server/src/device-families.ts", "if (typeof v.since !== \"string\" || !VERSION_RE.test(v.since))", "if (typeof v.since !== \"string\")"),
     ("server/src/device-families.ts", "if (boxControls.filter((c) => c.update).length > 1)", "if (boxControls.filter((c) => c.update).length > 9)"),
+    # le compte des evenements : le magasin se branche a son demarrage ; le registre ne l'importe pas
+    ("server/src/store.ts", "  setBoxOwnerResolver(deviceAccount);\n", ""),
+    ("server/src/box-events.ts", "import type { BoxEvent } from \"./module-contract.js\";", "import type { BoxEvent } from \"./module-contract.js\";\nimport type { Device } from \"./store.js\";\nexport type { Device };"),
 ]
 
 def tests_pass() -> bool:

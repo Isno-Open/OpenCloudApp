@@ -1,6 +1,7 @@
 // Frontière DB unique. Le serveur n'importe QUE ce module. Implémentation choisie au démarrage :
 // MONGO_URL défini -> MongoDB (ISNO) ; sinon -> SQLite (défaut self-host). Pluggable, pas de JSON.
 import type { Account, Device, Pairing, DeviceAuth, PushSubscriptionRow } from "./types.js";
+import { setBoxOwnerResolver } from "./box-events.js";
 export type { Account, Device, Pairing, DeviceAuth, PushSubscriptionRow };
 
 type Impl = typeof import("./store-sqlite.js");
@@ -10,6 +11,9 @@ const m = (): Impl => { if (!impl) throw new Error("store non initialisé"); ret
 export async function init(): Promise<void> {
   impl = await (process.env.MONGO_URL ? import("./store-mongo.js") : import("./store-sqlite.js"));
   await impl.init();
+  // les evenements du relais sont rattaches au compte du boitier : le magasin le dit (box-events.ts ne
+  // l'importe pas, pour que le registre des familles reste sans base de donnees)
+  setBoxOwnerResolver(deviceAccount);
   console.log(`[store] ${process.env.MONGO_URL ? "MongoDB" : "SQLite"}`);
 }
 export const getAccount = (id: string): Promise<Account | null> => m().getAccount(id);

@@ -2,7 +2,9 @@
 // signale ce qu'il vient d'appliquer ; les ordres relayes sont signales par celui qui les publie
 // (account-actions.ts, Google Home). Un module s'inscrit par api.onBoxEvent et ne recoit que des evenements
 // rattaches a un compte : un boitier sans compte (oublie, jamais appaire) ne regarde personne.
-import { deviceAccount } from "./store.js";
+// Pas d'import du magasin ici : le registre des familles (device-families.ts) importe ce module, et les plugins
+// de famille s'eprouvent contre ce registre sans avoir le magasin (mongodb, better-sqlite3). C'est le magasin
+// qui se branche a son demarrage (store.ts, init).
 import type { BoxEvent } from "./module-contract.js";
 
 /** Un evenement tel que le relais le connait : sans le compte, qu'il ne lit pas dans le message. */
@@ -14,8 +16,9 @@ const listeners: Listener[] = [];
 /** Un module s'inscrit (api.onBoxEvent). */
 export function onBoxEvent(l: Listener): void { listeners.push(l); }
 
-/** Qui possede un boitier : le magasin, sauf dans les essais. */
-let ownerOf: (box: string) => Promise<string | null> = (box) => deviceAccount(box);
+/** Qui possede un boitier : le magasin, une fois initialise (il s'inscrit ici), ou les essais. Avant : personne,
+ *  et un evenement sans compte n'est remis a aucun module. */
+let ownerOf: (box: string) => Promise<string | null> = () => Promise.resolve(null);
 export function setBoxOwnerResolver(r: (box: string) => Promise<string | null>): void { ownerOf = r; }
 /** Oublie les inscrits (essais). */
 export function clearBoxEventListeners(): void { listeners.length = 0; }
