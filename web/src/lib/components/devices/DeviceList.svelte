@@ -3,16 +3,19 @@
   // bouton qui deplie son edition sous la ligne. Meme forme que « Mes appareils » sur le boitier. Un
   // appareil dont aucun plugin ne declare le type n'a rien a regler : il n'est pas liste.
   import { t, type Lang } from '#lib/i18n.ts';
-  import type { Appareil } from '#lib/types.ts';
+  import type { Appareil, DeviceModules } from '#lib/types.ts';
   import { isKnownAppareil } from '#lib/types.ts';
   import IconMark from '#lib/components/ui/IconMark.svelte';
   import DeviceEdit from './DeviceEdit.svelte';
 
-  interface Props { appareils: readonly Appareil[]; lang: Lang; }
-  const { appareils, lang }: Props = $props();
+  /** modules : les panneaux de modules par appareil (sous son edition) et leurs mots courts (sur sa ligne) */
+  interface Props { appareils: readonly Appareil[]; modules?: DeviceModules; lang: Lang; }
+  const { appareils, modules = {}, lang }: Props = $props();
   const s = $derived(t(lang));
   const known = $derived(appareils.filter(isKnownAppareil));
   let open = $state<string | null>(null);
+  /** Les panneaux d'un appareil : seulement une propriete PROPRE (un identifiant « constructor » n'herite de rien). */
+  const of = (slug: string): DeviceModules[string] | undefined => (Object.hasOwn(modules, slug) ? modules[slug] : undefined);
 </script>
 
 <div class="dev-list">
@@ -21,13 +24,13 @@
       <div class={['dev-row', { open: open === a.id }]} data-row={a.slug}>
         <span class="dev-ico"><IconMark icon={a.kind.icon} label={a.kind.label[lang]} /></span>
         <div class="dev-text">
-          <span class="dev-name"><b>{a.name}</b><span class="pill">{a.kind.label[lang]}</span></span>
+          <span class="dev-name"><b>{a.name}</b><span class="pill">{a.kind.label[lang]}</span>{#each of(a.slug)?.badges ?? [] as badge, i (i)}<span class="pill badge">{badge}</span>{/each}</span>
           {#if !a.online}<span class="dev-detail">{s.offline}</span>{/if}
         </div>
         <button type="button" class={['btn', 'sm', { primary: open === a.id }]} aria-expanded={open === a.id} data-edit-toggle
           onclick={() => { open = open === a.id ? null : a.id; }}>{open === a.id ? s.editClose : s.editOpen}</button>
       </div>
-      {#if open === a.id}<DeviceEdit appareil={a} siblings={appareils} {lang} />{/if}
+      {#if open === a.id}<DeviceEdit appareil={a} siblings={appareils} panels={of(a.slug)?.panels ?? []} {lang} />{/if}
     </div>
   {:else}
     <p class="note">{s.noDeviceToSet}</p>
@@ -42,4 +45,5 @@
   .dev-text { display: grid; gap: 2px; min-width: 0; }
   .dev-name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .dev-detail { font-size: .8rem; color: var(--text-muted); }
+  .badge { color: var(--warn); }
 </style>

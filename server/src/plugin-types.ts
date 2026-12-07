@@ -28,10 +28,26 @@ export type PluginApi = {
   settings: () => unknown;   // ses reglages tels que ranges (a relire par sa fonction de lecture), relus a chaque appel
   declareOption: (decl: OptionDecl) => void;                              // declare une option activable a part (options.ts)
   optionGranted: (accountId: string, optionId: string) => Promise<boolean>;   // option gratuite, ou dans l'offre du compte
+  // ── modules (module-contract.ts, docs/PLUGINS.md « Modules ») ──
+  onBoxEvent: (listener: (e: BoxEvent) => unknown) => void;               // ce qui arrive aux boitiers des comptes (relais)
+  accountBoxes: (accountId: string) => Promise<readonly ModuleBox[]>;      // les boitiers d'un compte, en lecture seule
+  // un ordre a un appareil d'un boitier du compte, par le chemin des cartes (proprietaire verifie, famille, bornes)
+  sendCommand: (accountId: string, target: CommandTarget, control: string, value: ControlValue | null) => Promise<ModuleCommandResult>;
+  // une liste ENTIERE a un boitier du compte, par le chemin de l'editeur de la page du boitier (sendBoxList)
+  writeBoxList: (accountId: string, box: string, list: string, items: readonly ListItem[]) => Promise<ListSendResult | { outcome: typeof MODULE_LIST_NOT_OWNED }>;
+  data: ModuleData;                                                       // ses donnees par compte, dans la base du portail
+  declareNotificationTopic: (decl: NotificationTopicDecl) => void;        // un sujet de notification web
+  notify: (accountId: string, n: ModuleNotification) => Promise<number>;  // previent les telephones du compte ; rend combien
+  registerPage: (decl: ModulePageDecl) => void;                           // une page dans la navigation
+  registerDevicePanel: (decl: DevicePanelDecl) => void;                   // un panneau sous un appareil
+  registerBoxPanel: (decl: BoxPanelDecl) => void;                         // un panneau sur la page d'un boitier
 };
 import type { PluginSettings, ThemeDecl, PluginCategory } from "./plugin-contract.js";
 import type { FamilyDecl } from "./family-contract.js";
 import type { OptionDecl } from "./options.js";
+import type { CommandTarget, ControlValue, ListItem } from "./family-contract.js";
+import type { ListSendResult } from "./record-list.js";
+import type { BoxEvent, ModuleBox, ModuleCommandResult, MODULE_LIST_NOT_OWNED, ModuleData, NotificationTopicDecl, ModuleNotification, ModulePageDecl, DevicePanelDecl, BoxPanelDecl } from "./module-contract.js";
 export { THEME_MODE, THEME_SHAPE, type ThemeMode, type ThemeShape, PLUGIN_CATEGORY, EXCLUSIVE_CATEGORIES, isPluginCategory, type PluginCategory, SETTING_KIND, TEXT_FORMAT, IMAGE_MAX_CHARS, IMAGE_TYPES, ICON_MIN_PX, type SettingKind, type TextFormat, type SettingField, type SettingValue, type LocalizedText, type PluginSettings, type Icon, type ThemeDecl, type ThemeToken, type ThemePalette, THEME_TOKENS } from "./plugin-contract.js";
 
 /** Champs propres au portail, que le moteur ne connait pas (voir PLUGIN_EXTRA dans plugins.ts, qui les

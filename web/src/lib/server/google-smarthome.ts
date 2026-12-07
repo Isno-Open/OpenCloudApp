@@ -15,6 +15,8 @@ import { listAppareils } from '#lib/server/cloud-data.ts';
 import { findDevice, listGoogleDevicePins } from '@opencloudapp/core/store.js';
 import { familyById, buildCommand } from '@opencloudapp/core/device-families.js';
 import { publishCommand } from '@opencloudapp/core/mqtt.js';
+import { dispatchBoxEvent } from '@opencloudapp/core/box-events.js';
+import { BOX_EVENT, COMMAND_ORIGIN } from '@opencloudapp/core/module-contract.js';
 import { CONTROL, KIND_PLACE } from '@opencloudapp/core/family-contract.js';
 import { homeGraphReady, reportState } from '#lib/server/google-homegraph.ts';
 import { forgetReportedStates } from '#lib/server/google-push-memory.ts';
@@ -181,7 +183,8 @@ export async function onExecute(accountId: string, commands: readonly unknown[])
       // D'abord ce que chaque appareil doit recevoir, puis UN jugement du code pour toutes les ouvertures
       // a proteger de l'ordre (un code faux compte pour un essai par code vise, quel que soit le nombre
       // de portails), enfin l'envoi de ce qui est permis.
-      const ready: { id: string; topic: string; payload: string; retain: boolean; secured: boolean }[] = [];
+      // ce qui part, avec de quoi prevenir les modules (ordre relaye, origine : l'assistant vocal)
+      const ready: { id: string; topic: string; payload: string; retain: boolean; secured: boolean; event: { family: string; box: string; device: string; control: string; value: number | null } }[] = [];
       for (const id of ids) {
         const a = byId.get(id);
         if (!a) { notFound.push(id); continue; }
@@ -191,18 +194,20 @@ export async function onExecute(accountId: string, commands: readonly unknown[])
         if (!dev || !fam || !cmd) { failed.push(id); continue; }
         const r = buildCommand(fam, { box: a.boitierId, device: a.slug }, cmd.control, cmd.value);
         if ('error' in r) { failed.push(id); continue; }
-        ready.push({ id, topic: r.topic, payload: r.payload, retain: r.retain, secured: cmd.secured });
+        ready.push({ id, topic: r.topic, payload: r.payload, retain: r.retain, secured: cmd.secured,
+          event: { family: fam.id, box: a.boitierId, device: a.slug, control: cmd.control, value: cmd.value } });
       }
       const secured = ready.filter((x) => x.secured).map((x) => x.id);
       const verdicts = secured.length ? await judgeOpenPins(accountId, secured, pin) : new Map<string, PinVerdict>();
-      for (const { id, secured: needsPin, ...r } of ready) {
+      for (const { id, secured: needsPin, event, ...r } of ready) {
         if (needsPin) {
           // sans issue connue (ne devrait pas arriver), l'ouverture reste refusee
           const verdict = verdicts.get(id) ?? PIN_VERDICT.failed;
           if (verdict !== PIN_VERDICT.granted) { held[verdict].push(id); continue; }
         }
         try { publishCommand(r.topic, r.payload, r.retain); lastCommanded.set(id, { pct: openPercent, at: Date.now() }); ok.push({ id, openPercent }); }
-        catch { offline.push(id); }
+        catch { offline.push(id); continue; }
+        dispatchBoxEvent({ kind: BOX_EVENT.command, at: Date.now(), account: accountId, ...event, origin: COMMAND_ORIGIN.voice });
       }
     }
   }

@@ -15,7 +15,8 @@ export const OPTION_ID_RE = /^[a-z0-9][a-z0-9-]{1,40}\.[a-z0-9][a-z0-9-]{0,40}$/
 /** Identifiant d'offre. */
 export const OFFER_ID_RE = /^[a-z0-9][a-z0-9+-]{0,40}$/;
 
-export type OptionDecl = { id: string; label: LocalizedText; base: OptionBase };
+/** description : une phrase, montree au titulaire du compte (page Compte, « Modules »). */
+export type OptionDecl = { id: string; label: LocalizedText; base: OptionBase; description?: LocalizedText };
 export type OfferDecl = {
   id: string;
   label: LocalizedText;
@@ -37,7 +38,9 @@ export function asOptionDecl(v: unknown, pluginId: string): OptionDecl {
     throw new Error(`option invalide du plugin ${pluginId} : identifiant « ${pluginId}.<option> » attendu`);
   if (!isText(o.label)) throw new Error(`${o.id} : libelle fr et en requis`);
   if (!isOptionBase(o.base)) throw new Error(`${o.id} : base inconnue (free ou off)`);
-  return { id: o.id, label: { fr: o.label.fr, en: o.label.en }, base: o.base };
+  if (o.description !== undefined && !isText(o.description)) throw new Error(`${o.id} : description fr et en`);
+  return { id: o.id, label: { fr: o.label.fr, en: o.label.en }, base: o.base,
+    ...(isText(o.description) ? { description: { fr: o.description.fr, en: o.description.en } } : {}) };
 }
 
 /** Base effective d'une option : celle de la configuration (`options` : { "<option>": { "base": ... } }) si

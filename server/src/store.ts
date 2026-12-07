@@ -1,7 +1,7 @@
 // Frontière DB unique. Le serveur n'importe QUE ce module. Implémentation choisie au démarrage :
 // MONGO_URL défini -> MongoDB (ISNO) ; sinon -> SQLite (défaut self-host). Pluggable, pas de JSON.
-import type { Account, Device, Pairing, DeviceAuth } from "./types.js";
-export type { Account, Device, Pairing, DeviceAuth };
+import type { Account, Device, Pairing, DeviceAuth, PushSubscriptionRow } from "./types.js";
+export type { Account, Device, Pairing, DeviceAuth, PushSubscriptionRow };
 
 type Impl = typeof import("./store-sqlite.js");
 let impl: Impl | null = null;
@@ -55,3 +55,14 @@ export const pollDeviceAuth = (deviceCode: string): Promise<DeviceAuth | null> =
 export const approveDeviceAuth = (userCode: string, accountId: string, name: string, now: number): Promise<DeviceAuth | null> => m().approveDeviceAuth(userCode, accountId, name, now);
 export const purgeExpiredDeviceAuth = (now: number): Promise<number> => m().purgeExpiredDeviceAuth(now);
 export const consumeDeviceAuth = (deviceCode: string, now: number): Promise<DeviceAuth | null> => m().consumeDeviceAuth(deviceCode, now);
+// donnees des modules (plugins), par compte : la valeur est un JSON, lu et verifie par plugin-data.ts
+export const getPluginData = (plugin: string, account: string, key: string): Promise<string | null> => m().getPluginData(plugin, account, key);
+export const setPluginData = (plugin: string, account: string, key: string, value: string): Promise<void> => m().setPluginData(plugin, account, key, value);
+export const removePluginData = (plugin: string, account: string, key: string): Promise<void> => m().removePluginData(plugin, account, key);
+export const listPluginDataKeys = (plugin: string, account: string, prefix: string): Promise<string[]> => m().listPluginDataKeys(plugin, account, prefix);
+export const findPluginData = (plugin: string, key: string): Promise<{ account: string; value: string }[]> => m().findPluginData(plugin, key);
+// abonnements aux notifications web (push.ts)
+export const savePushSubscription = (p: PushSubscriptionRow): Promise<void> => m().savePushSubscription(p);
+export const listPushSubscriptions = (account: string): Promise<PushSubscriptionRow[]> => m().listPushSubscriptions(account);
+export const getPushSubscription = (endpoint: string): Promise<PushSubscriptionRow | null> => m().getPushSubscription(endpoint);
+export const removePushSubscription = (endpoint: string): Promise<void> => m().removePushSubscription(endpoint);

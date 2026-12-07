@@ -20,6 +20,13 @@ import { registerAuthProvider, localProvider } from "./auth-provider.js";
 import { ensureAccount, markMissingAccounts, getAccount, listAccounts, removeAccount } from "./store.js";
 import { DEFAULT_CAP } from "./entitlement.js";
 import { declareOption, optionGrantedFor } from "./option-access.js";
+import { onBoxEvent } from "./box-events.js";
+import { accountBoxes } from "./module-boxes.js";
+import { sendCommandFor, sendListFor } from "./account-actions.js";
+import { pluginData } from "./plugin-data.js";
+import { declareTopic, notifyAccount } from "./push.js";
+import { registerPage, registerDevicePanel, registerBoxPanel } from "./module-surfaces.js";
+import { COMMAND_ORIGIN } from "./module-contract.js";
 import { localAccountsPlugin } from "./plugins/local-accounts.js";
 import { loadConfig } from "./config.js";
 import { createPluginHost, enabledIn as hostEnabledIn, withPluginOn as hostWithPluginOn, withPluginOff as hostWithPluginOff, PLUGIN_ID_RE, type EnabledRules } from "@isno-open/plugin-host";
@@ -103,6 +110,17 @@ const host = createPluginHost<PluginApi, PluginCategory, PluginExtra>({
     settings: () => loadConfig()?.pluginSettings?.[id],
     declareOption: (decl) => declareOption(id, decl),
     optionGranted: optionGrantedFor,
+    // modules : chaque appel porte l'identifiant du plugin, fixe ici (il ne lit et n'ecrit que ce qui est a lui)
+    onBoxEvent,
+    accountBoxes: (acc) => accountBoxes(acc),
+    sendCommand: (acc, target, control, value) => sendCommandFor(acc, target, control, value, COMMAND_ORIGIN.module),
+    writeBoxList: (acc, box, list, items) => sendListFor(acc, box, list, items),
+    data: pluginData(id),
+    declareNotificationTopic: (decl) => declareTopic(id, decl),
+    notify: (acc, n) => notifyAccount(id, acc, n),
+    registerPage: (decl) => registerPage(id, decl),
+    registerDevicePanel: (decl) => registerDevicePanel(id, decl),
+    registerBoxPanel: (decl) => registerBoxPanel(id, decl),
   }),
   storedSettings: (id) => loadConfig()?.pluginSettings?.[id],
   log: (m) => console.error(m),
