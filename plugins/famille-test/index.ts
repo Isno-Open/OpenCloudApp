@@ -9,6 +9,8 @@
 //   backup/data             sa sauvegarde (JSON, NON retenu), en reponse a `backup/get`
 //   horaires                {"items": [...], "volets": ["salon", ...]} : ses programmes horaires (retenu)
 //   horaires/refus          raison d'un refus de la derniere liste envoyee (NON retenu)
+//   fonctions               {"horaires": true|false} : les fonctions que son firmware gere (retenu) ; la
+//                           famille de test les recoit toutes faites, une vraie famille les deduit de sa version
 // et se commande par `cover/<id>/set` (OPEN | STOP | CLOSE) et `cover/<id>/set_position` (0..100) ;
 // son reglage « course » (secondes) s'envoie sur `cover/<id>/config` ({"course_s": N}) ; ses programmes
 // horaires, liste ENTIERE, sur `horaires/set` (le boitier republie `horaires`, ou `horaires/refus`).
@@ -19,6 +21,8 @@ import { PLUGIN_CATEGORY, SETTING_KIND } from "../../server/src/plugin-contract.
 const ACTION_PAYLOAD: Record<string, string> = { up: "OPEN", stop: "STOP", down: "CLOSE" };
 /** Ordres d'un programme horaire (valeurs du champ « order »). */
 const ORDER = { open: "open", close: "close", position: "position" } as const;
+/** Fonctions du firmware de test (features), et la cle qui les nomme dans le message `fonctions`. */
+const FEATURE = { schedules: "horaires" } as const;
 const T = (fr: string, en: string): { fr: string; en: string } => ({ fr, en });
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
@@ -28,12 +32,14 @@ const family: FamilyDecl = {
   icon: { glyph: "T" },
   contract: FAMILY_CONTRACT,
   topicRoot: "famille-test",
-  boxControls: [{ id: "maj", label: { fr: "Installer la mise à jour", en: "Install the update" }, confirm: { fr: "Le boîtier va redémarrer.", en: "The box will restart." } }],
+  boxControls: [{ id: "maj", label: { fr: "Installer la mise à jour", en: "Install the update" }, confirm: { fr: "Le boîtier va redémarrer.", en: "The box will restart." }, update: true }],
+  // les programmes horaires arrivent avec une version du firmware : la liste les exige (requires)
+  features: [{ id: FEATURE.schedules, label: T("Programmes horaires", "Schedules"), since: "0.2.17" }],
   boxFiles: [{ id: "backup", label: { fr: "Télécharger la sauvegarde", en: "Download the backup" }, type: BOX_FILE_TYPE.json }],
   requestFile: (_target, file) => (file === "backup" ? { path: "backup/get", payload: "GET" } : null),
   // programmes horaires : le portail dessine l'editeur depuis ce schema, sans rien savoir des volets
   boxLists: [{
-    id: "horaires", label: T("Horaires", "Schedules"), addLabel: T("Ajouter un programme", "Add a schedule"), max: 16, enabled: "enabled",
+    id: "horaires", label: T("Horaires", "Schedules"), addLabel: T("Ajouter un programme", "Add a schedule"), max: 16, enabled: "enabled", requires: FEATURE.schedules,
     hint: T("Le boîtier ouvre et ferme tout seul à ces heures.", "The box opens and closes on its own at these times."),
     fields: [
       { kind: LIST_FIELD.toggle, key: "enabled", label: T("Actif", "Active") },
@@ -78,6 +84,13 @@ const family: FamilyDecl = {
       if (o.items !== undefined && !Array.isArray(o.items)) return [];
       const options = { device: volets.map((v) => ({ value: v, label: T(v, v), group: T("Volets", "Shutters") })) };
       return [Array.isArray(o.items) ? { fact: FACT.list, list: "horaires", items: o.items, options } : { fact: FACT.list, list: "horaires", options }];
+    }
+    if (path === "fonctions") {
+      let h: unknown;
+      try { h = JSON.parse(payload); } catch { return []; }
+      const o = isRecord(h) ? h : {};
+      const on = o[FEATURE.schedules];
+      return typeof on === "boolean" ? [{ fact: FACT.box, features: { [FEATURE.schedules]: on } }] : [];
     }
     if (path === "sante") {
       let h: unknown;

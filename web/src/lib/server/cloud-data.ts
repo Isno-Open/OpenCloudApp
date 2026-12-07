@@ -3,7 +3,7 @@
 // (device-families.ts). La famille d'un boitier est celle qu'il a declaree a l'enrolement (firmware).
 import { listDevices, countDevices, findDevice, getAccount } from '@opencloudapp/core/store.js';
 import { deviceOnline } from '@opencloudapp/core/mqtt.js';
-import { familyById, boxState, compareDevices, type DeviceState, type BoxState } from '@opencloudapp/core/device-families.js';
+import { familyById, boxState, compareDevices, missingFeature, type DeviceState, type BoxState } from '@opencloudapp/core/device-families.js';
 import { KIND_PLACE } from '@opencloudapp/core/family-contract.js';
 import { isNewerVersion } from '@opencloudapp/core/version.js';
 import type { Appareil, Boitier, Account } from '#lib/types.ts';
@@ -34,10 +34,13 @@ const boitierOf = (d: { deviceId: string; name: string; firmware: string; lastSe
     installing: installingOf(st, deviceOnline(d.firmware, d.deviceId)),
     count: countHome(d.firmware, st?.devices), lastSeenAt: d.lastSeenAt ?? null,
     // la liste affichee est celle que le boitier a publiee, jamais une copie gardee par le portail ;
-    // l'onglet existe des que la famille la declare (vide et non modifiable tant qu'il ne l'a pas publiee)
+    // l'onglet existe des que la famille la declare (vide et non modifiable tant qu'il ne l'a pas publiee) ;
+    // un boitier dont le firmware ne gere pas la fonction qu'elle exige garde l'onglet, qui le dit
     lists: (familyById(d.firmware)?.boxLists ?? []).map((l) => {
       const ls = st?.lists.get(l.id);
-      return { ...l, items: ls?.items ?? null, options: ls?.options ?? {} };
+      const fam = familyById(d.firmware);
+      const missing = fam ? missingFeature(fam, d.deviceId, l) : null;
+      return { ...l, items: ls?.items ?? null, options: ls?.options ?? {}, missing: missing ? { since: missing.since, firmware: st?.firmware ?? null } : null };
     }),
     ...(st ? {
       wifi: { ssid: st.network.ssid ?? null, ip: st.network.ip ?? null, rssiDbm: st.health.rssiDbm ?? null },

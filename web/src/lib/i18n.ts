@@ -42,6 +42,7 @@ interface S {
   // listes du boitier (editeur generique, schema declare par sa famille)
   listSend: string; listRevert: string; listDirty: string; listClean: string; listSending: string; listSaved: string;
   listRefusedTitle: string; listRefusedNote: string; listNoAnswer: string; listSendError: string; listInvalid: (why: string) => string;
+  featureMissingTitle: string; featureMissing: (since: string, firmware: string | null) => string;
   listOfflineTitle: string; listOfflineNote: string; listBusy: string; listNotLoaded: string; listEmpty: string; listPaused: string; listActive: string;
   listDuplicate: string; listRemove: string; listFull: (max: number) => string;
   weekdayShort: readonly string[]; weekdayLong: readonly string[]; weekdaysWeek: string; weekdaysWeekend: string; weekdaysAll: string;
@@ -139,6 +140,8 @@ export const STRINGS = {
     listNoAnswer: 'Le boîtier n’a pas répondu. La liste affichée reste celle qu’il a envoyée ; vos changements sont gardés ici.',
     listSendError: 'Envoi impossible.', listInvalid: (why) => `Liste refusée par le portail : ${why}.`,
     listBusy: 'Un autre envoi de cette liste attend encore la réponse du boîtier. Réessayez dans un instant.', listOfflineTitle: 'Boîtier hors ligne', listOfflineNote: 'La liste reste lisible telle qu’il l’a envoyée la dernière fois ; la modifier attend son retour.',
+    featureMissingTitle: 'Firmware trop ancien',
+    featureMissing: (since, fw) => fw === null ? `Cette fonction demande le firmware ${since} ou plus récent.` : `Cette fonction demande le firmware ${since} ou plus récent. Ce boîtier est en ${fw}.`,
     listNotLoaded: 'Le boîtier n’a pas encore envoyé cette liste.', listEmpty: 'La liste est vide.', listPaused: 'en pause', listActive: 'Actif',
     listDuplicate: 'Dupliquer', listRemove: 'Supprimer', listFull: (m) => `${m} au plus`,
     weekdayShort: ['L', 'M', 'M', 'J', 'V', 'S', 'D'], weekdayLong: ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'],
@@ -269,6 +272,8 @@ export const STRINGS = {
     listNoAnswer: 'The box did not answer. The list shown is still the one it sent; your changes are kept here.',
     listSendError: 'Could not send.', listInvalid: (why) => `List refused by the portal: ${why}.`,
     listBusy: 'Another send of this list is still waiting for the box to answer. Try again in a moment.', listOfflineTitle: 'Box offline', listOfflineNote: 'The list stays readable as the box last sent it; editing waits for it to come back.',
+    featureMissingTitle: 'Firmware too old',
+    featureMissing: (since, fw) => fw === null ? `This feature needs firmware ${since} or later.` : `This feature needs firmware ${since} or later. This box runs ${fw}.`,
     listNotLoaded: 'The box has not sent this list yet.', listEmpty: 'The list is empty.', listPaused: 'paused', listActive: 'Active',
     listDuplicate: 'Duplicate', listRemove: 'Remove', listFull: (m) => `${m} at most`,
     weekdayShort: ['M', 'T', 'W', 'T', 'F', 'S', 'S'], weekdayLong: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],

@@ -102,6 +102,9 @@
     }
     return out;
   });
+  // l'action qui installe la derniere version (declaree par la famille), quand elle est possible : la
+  // page la propose aussi dans l'onglet d'une liste que le firmware du boitier ne gere pas encore
+  const updateAction = $derived(b.actions?.find((a) => a.update === true) ?? null);
   const initialName = (): string => b.name;
   let name = $state(initialName());
   let confirming = $state(false);
@@ -128,9 +131,36 @@
 <!-- les listes que le boitier garde (programmes horaires...), dessinees depuis le schema de sa famille -->
 {#each b.lists ?? [] as l (l.id)}
   <div class="subpanel" data-panel={listTab(l.id)} hidden={tab !== listTab(l.id)}>
-    <BoxListEditor list={l} boxId={b.id} online={b.online} {lang} />
+    {#if l.missing}
+      <!-- le firmware du boitier ne gere pas cette liste : la version qui l'apporte, et de quoi l'installer -->
+      <div class="panel" data-list-unsupported={l.id}>
+        <h3>{s.featureMissingTitle}</h3>
+        <p class="note">{s.featureMissing(l.missing.since, l.missing.firmware)}</p>
+        {#if b.installing}
+          <p class="note" role="status" data-installing>{s.installing(b.installing.percent)}</p>
+        {:else if updateAction}
+          <div class="panel-actions">{@render boxAction(updateAction)}</div>
+          {#if actionMsg}<p class="note" role="status">{actionMsg}</p>{/if}
+        {/if}
+      </div>
+    {:else}
+      <BoxListEditor list={l} boxId={b.id} online={b.online} {lang} />
+    {/if}
   </div>
 {/each}
+
+<!-- une action du boitier entier, avec sa confirmation dans la page : la meme partout ou elle apparait -->
+{#snippet boxAction(act: NonNullable<Boitier['actions']>[number])}
+  <div class="box-action" data-box-action={act.id}>
+    {#if asking === act.id}
+      {#if act.confirm}<p class="note">{act.confirm[lang]}</p>{/if}
+      <button type="button" class="btn" data-confirm={act.id} onclick={() => runAction(act.id)}>{s.confirmAction}</button>
+      <button type="button" class="btn ghost" onclick={() => { asking = null; }}>{s.cancel}</button>
+    {:else}
+      <button type="button" class="btn" data-ask={act.id} disabled={!b.online} onclick={() => { asking = act.confirm ? act.id : null; if (!act.confirm) runAction(act.id); }}>{act.label[lang]}</button>
+    {/if}
+  </div>
+{/snippet}
 
 {#each groups as g (g.id)}
   <div class="subpanel" data-panel={g.id} hidden={tab !== g.id}>
@@ -173,17 +203,7 @@
       {#if b.previous}<KeyValue label={s.previousVersion} value={b.previous} mono />{/if}
       <!-- pendant une installation, le boitier ne prend pas d'autre action : l'etat les remplace -->
       {#if b.actions?.length && !b.installing}<div class="panel-actions">
-      {#each b.actions ?? [] as act (act.id)}
-        <div class="box-action" data-box-action={act.id}>
-          {#if asking === act.id}
-            {#if act.confirm}<p class="note">{act.confirm[lang]}</p>{/if}
-            <button type="button" class="btn" data-confirm={act.id} onclick={() => runAction(act.id)}>{s.confirmAction}</button>
-            <button type="button" class="btn ghost" onclick={() => { asking = null; }}>{s.cancel}</button>
-          {:else}
-            <button type="button" class="btn" data-ask={act.id} disabled={!b.online} onclick={() => { asking = act.confirm ? act.id : null; if (!act.confirm) runAction(act.id); }}>{act.label[lang]}</button>
-          {/if}
-        </div>
-      {/each}
+      {#each b.actions ?? [] as act (act.id)}{@render boxAction(act)}{/each}
       </div>{/if}
       {#if actionMsg}<p class="note" role="status">{actionMsg}</p>{/if}
     </div>

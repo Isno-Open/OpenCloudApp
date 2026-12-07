@@ -182,6 +182,17 @@ docker run -d --name isno-e2e-maj -v "$WORK:/d:ro" "${SUB[@]}" -t "famille-test/
 chk "action du boitier : acceptee" "$(curl -s -o /dev/null -w '%{http_code}' -b "$J" -X POST -H 'content-type: application/json' "$B/api/cmd" -d "{\"device_id\":\"$ID\",\"control\":\"maj\"}")" 200
 sleep 3; chk "action du boitier : recue, traduite par sa famille" "$(docker logs isno-e2e-maj 2>&1)" "INSTALL"
 docker rm -f isno-e2e-maj >/dev/null 2>&1
+echo "== liste qui exige une fonction : un firmware qui ne la gere pas le dit, au lieu d'un editeur vide"
+docker run --rm -v "$WORK:/d:ro" "${PUB[@]}" -t "famille-test/$ID/fonctions" -m '{"horaires":false}'
+sleep 2
+BOX=$(curl -s -b "$J" "$B/boitier/$ID")
+chk "fonction absente : l'onglet de la liste reste, le firmware requis a la place de l'editeur" "$(echo "$BOX" | grep -o 'data-list-unsupported="horaires"' | wc -l)" 1
+chk "fonction absente : la version qui l'apporte et celle du boitier sont dites" "$(echo "$BOX" | grep -o 'le firmware 0.2.17 ou plus récent. Ce boîtier est en 0.2.16-essai' | wc -l)" 1
+chk "fonction absente : le bouton d'installation aussi dans l'onglet de la liste" "$(echo "$BOX" | grep -o 'data-ask="maj"' | wc -l)" 2
+chk "fonction absente : la liste ne s'envoie pas, et la raison dit la version" "$(curl -s -b "$J" -X POST -H 'content-type: application/json' "$B/api/boitier/list" -d "{\"device_id\":\"$ID\",\"list\":\"horaires\",\"items\":[]}" | grep -o 'firmware 0.2.17' | wc -l)" 1
+docker run --rm -v "$WORK:/d:ro" "${PUB[@]}" -t "famille-test/$ID/fonctions" -m '{"horaires":true}'
+sleep 2
+chk "fonction geree : l'editeur revient" "$(curl -s -b "$J" "$B/boitier/$ID" | grep -o 'data-list-unsupported=' | wc -l)" 0
 chk "action du boitier non declaree : refusee" "$(curl -s -o /dev/null -w '%{http_code}' -b "$J" -X POST -H 'content-type: application/json' "$B/api/cmd" -d "{\"device_id\":\"$ID\",\"control\":\"effacer\"}")" 400
 
 echo "== sante du boitier : en lecture, telle que sa famille la lit"

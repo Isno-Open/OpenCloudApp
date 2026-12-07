@@ -221,7 +221,10 @@ Une famille de boîtiers (OpenProfalux, demain OpenXtraflame) est **un** plugin,
 de son firmware et apporte tout ce qui lui est propre : sa racine de topics MQTT, la lecture de ce que
 publient ses boîtiers, ses types d'appareils, ses commandes, et ses cartes, déclarées dans un vocabulaire
 de contrôles fixé par le cœur. Elle peut aussi déclarer les listes que ses boîtiers gardent (programmes
-horaires...) par un schéma de champs génériques : le portail en dessine l'éditeur (`boxLists`). Contrat : `server/src/family-contract.ts` ; conception et règles :
+horaires...) par un schéma de champs génériques : le portail en dessine l'éditeur (`boxLists`). Une
+liste peut exiger une fonction du firmware (`features`, avec la version qui l'apporte, et `requires`) :
+c'est la famille qui dit si chaque boîtier la gère, et un boîtier trop ancien montre la version requise
+au lieu d'un éditeur vide. Contrat : `server/src/family-contract.ts` ; conception et règles :
 [FAMILLES.md](FAMILLES.md). Une famille de test, `plugins/famille-test`, sert aux tests du portail et
 d'exemple.
 
