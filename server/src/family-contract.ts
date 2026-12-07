@@ -104,7 +104,17 @@ export type ListFieldDecl =
  *  l'ordre d'affichage ; defaults : valeurs d'un nouvel element ; enabled : cle d'une case du schema,
  *  montree en interrupteur sur la ligne (element actif ou en pause). */
 export type BoxListDecl = { id: string; label: LocalizedText; hint?: LocalizedText; addLabel: LocalizedText; max: number;
-  fields: readonly ListFieldDecl[]; defaults?: ListItem; enabled?: string };
+  fields: readonly ListFieldDecl[]; defaults?: ListItem; enabled?: string;
+  /** Identifiant d'une fonction (`features` de la famille) que le boitier doit gerer pour tenir cette
+   *  liste. Le boitier dit ne pas la gerer (fait `box`, features) : l'onglet reste, mais montre a la
+   *  place de l'editeur la version du firmware qui l'apporte, et la liste ne s'envoie plus. */
+  requires?: string };
+
+/** FONCTION d'un firmware, apparue a une version donnee (ex. les programmes horaires). La famille la
+ *  declare, et c'est ELLE qui dit, pour chaque boitier, s'il la gere (fait `box`, features) : elle seule
+ *  connait le format de ses versions. `since` : la version qui l'apporte, montree telle quelle a
+ *  l'utilisateur ; le coeur ne la compare a rien. */
+export type FeatureDecl = { id: string; label: LocalizedText; since: string };
 
 /** Ce que le coeur passe a read() : un message d'un boitier, sans `<racine>/<boitier>/`. */
 export type FamilyMessage = { box: string; path: string; payload: string; retained: boolean };
@@ -145,7 +155,11 @@ export type Fact =
       update?: UpdateProgress;
       // actions du boitier entier (boxControls) possibles maintenant, par identifiant ; un fait partiel
       // ne touche que celles qu'il nomme
-      actions?: Readonly<Record<string, boolean>> }
+      actions?: Readonly<Record<string, boolean>>;
+      // fonctions declarees (features) que CE boitier gere, ou non, d'apres sa version ; comme `actions`,
+      // un fait partiel ne touche que celles qu'il nomme. Tant qu'il n'a rien dit d'une fonction, le
+      // portail fait comme avant (rien ne la bloque).
+      features?: Readonly<Record<string, boolean>> }
   | { fact: typeof FACT.event; level: EventLevel; code: string; text: LocalizedText; device?: string }
   // appareil retire du boitier (supprime, ignore) : sa carte disparait
   | { fact: typeof FACT.gone; device: string }
@@ -177,7 +191,10 @@ export type BoxNetwork = { ssid?: string; ip?: string; broker?: string };
 /** Action sur le boitier ENTIER (installer une mise a jour, revenir a la version precedente...). Le
  *  portail la montre seulement quand le boitier la dit possible (fait boitier, actions), et demande
  *  confirmation quand `confirm` est donne. */
-export type BoxControlDecl = { id: string; label: LocalizedText; confirm?: LocalizedText };
+export type BoxControlDecl = { id: string; label: LocalizedText; confirm?: LocalizedText;
+  /** l'action INSTALLE la derniere version du firmware : le portail la propose aussi la ou une fonction
+   *  manque au boitier (une liste qui exige une version plus recente). Une seule par famille. */
+  update?: true };
 
 /** Fichier qu'un boitier peut rendre a la demande (ex. sa sauvegarde) : le portail le demande quand
  *  l'utilisateur clique, attend la reponse du boitier et la remet au navigateur, sans en garder de
@@ -204,6 +221,8 @@ export type FamilyDecl = {
   boxFiles?: readonly BoxFileDecl[];
   /** Listes que ses boitiers gardent (programmes horaires...) ; writeList() dit comment les envoyer. */
   boxLists?: readonly BoxListDecl[];
+  /** Fonctions de son firmware et la version qui les apporte ; une liste peut en exiger une (requires). */
+  features?: readonly FeatureDecl[];
   read(msg: FamilyMessage): readonly Fact[];
   command(target: CommandTarget, control: string, value: ControlValue | null): FamilyCommand | null;
   /** Deplacer un appareil au rang donne (1 = premier) parmi ceux de son boitier, qui decale les autres.

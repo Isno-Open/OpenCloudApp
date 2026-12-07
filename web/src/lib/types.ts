@@ -66,7 +66,7 @@ export type Boitier = {
   trial?: boolean | null;
   previous?: string | null;
   /** actions du boitier entier POSSIBLES maintenant (declarees par sa famille), avec leur confirmation */
-  actions?: readonly { id: string; label: { fr: string; en: string }; confirm?: { fr: string; en: string } }[];
+  actions?: readonly { id: string; label: { fr: string; en: string }; confirm?: { fr: string; en: string }; update?: true }[];
   /** fichiers que le boitier rend a la demande (declares par sa famille, ex. sa sauvegarde) */
   files?: readonly { id: string; label: { fr: string; en: string } }[];
   /** listes que le boitier garde (schema declare par sa famille), avec ce qu'il en a publie */
@@ -91,7 +91,10 @@ export type Account = {
 
 /** Une liste du boitier, pour son editeur : le schema que declare sa famille, les elements tels que le
  *  boitier les a publies (null : pas encore), et les options de ses choix qu'il a donnees. */
-export type BoxListView = BoxListDecl & { items: readonly ListItem[] | null; options: ListOptions };
+export type BoxListView = BoxListDecl & { items: readonly ListItem[] | null; options: ListOptions;
+  /** la fonction qu'exige la liste et que ce boitier a dit ne pas gerer : la version qui l'apporte, et
+   *  celle du boitier (null s'il ne l'a pas donnee). null : rien ne manque, l'editeur s'affiche. */
+  missing: { since: string; firmware: string | null } | null };
 
 /** Les panneaux de modules d'un boitier, par identifiant d'appareil sur le boitier, et les mots courts poses
  *  sur la ligne de l'appareil (lib/server/modules.ts devicePanels). */

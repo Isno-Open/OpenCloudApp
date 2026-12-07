@@ -36,6 +36,15 @@ MUTATIONS = [
     ("server/src/plugins.ts", "    data: pluginData(id),", "    data: pluginData(\"autre\"),"),
     ("server/src/plugins.ts", "    registerPage: (decl) => registerPage(id, decl),", "    registerPage: () => {},"),
     ("server/src/plugins.ts", "    notify: (acc, n) => notifyAccount(id, acc, n),", "    notify: async () => 0,"),
+    # fonctions du firmware : une liste qui en exige une n'est pas envoyee a un boitier qui ne la gere pas
+    ("server/src/device-families.ts", "  const missing = missingFeature(f, box, decl);", "  const missing = null as FeatureDecl | null;"),
+    ("server/src/device-families.ts", "  for (const l of boxLists) if (l.requires", "  for (const l of boxLists.slice(0, 0)) if (l.requires"),
+    ("server/src/device-families.ts", "s.features.set(id, on);", "void on;"),
+    ("server/src/device-families.ts", "if (typeof v.since !== \"string\" || !VERSION_RE.test(v.since))", "if (typeof v.since !== \"string\")"),
+    ("server/src/device-families.ts", "if (boxControls.filter((c) => c.update).length > 1)", "if (boxControls.filter((c) => c.update).length > 9)"),
+    # le compte des evenements : le magasin se branche a son demarrage ; le registre ne l'importe pas
+    ("server/src/store.ts", "  setBoxOwnerResolver(deviceAccount);\n", ""),
+    ("server/src/box-events.ts", "import type { BoxEvent } from \"./module-contract.js\";", "import type { BoxEvent } from \"./module-contract.js\";\nimport type { Device } from \"./store.js\";\nexport type { Device };"),
 ]
 
 def tests_pass() -> bool:

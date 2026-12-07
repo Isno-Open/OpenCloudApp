@@ -7,7 +7,7 @@ import { asIcon } from "./icons.js";
 import {
   FAMILY_CONTRACT, CONTROL, UPDATE_PERCENT_MAX, FACT, EVENT_LEVEL, DEVICE_SETTING, KIND_PLACE, BOX_FILE_TYPE, LIST_FIELD,
   type BoxListDecl, type ListFieldDecl, type ListChoiceOption, type ListItem, type ListValue, type ListVisibleWhen,
-  type BoxFileDecl, type ControlDecl, type ControlValue, type CommandTarget, type EventLevel, type Fact, type FamilyDecl, type KindDecl, type BoxHealth, type BoxNetwork, type UpdateProgress, type BoxControlDecl, type DeviceSettingField, type DevicesField,
+  type BoxFileDecl, type FeatureDecl, type ControlDecl, type ControlValue, type CommandTarget, type EventLevel, type Fact, type FamilyDecl, type KindDecl, type BoxHealth, type BoxNetwork, type UpdateProgress, type BoxControlDecl, type DeviceSettingField, type DevicesField,
 } from "./family-contract.js";
 import { checkListItems, fieldFits, LIST_CHECK, LIST_SEND, type ListOptions, type ListSendResult } from "./record-list.js";
 import { emitRelayEvent } from "./box-events.js";
@@ -143,7 +143,19 @@ function asBoxControl(v: unknown, family: string): BoxControlDecl {
   if (!isObj(v) || typeof v.id !== "string" || !NAME_RE.test(v.id)) throw new Error(`famille ${family} : action du boitier sans identifiant valable`);
   if (!isText(v.label)) throw new Error(`famille ${family}, action ${v.id} : libelle fr et en requis`);
   if (v.confirm !== undefined && !isText(v.confirm)) throw new Error(`famille ${family}, action ${v.id} : confirmation fr et en`);
-  return { id: v.id, label: v.label, ...(isText(v.confirm) ? { confirm: v.confirm } : {}) };
+  if (v.update !== undefined && v.update !== true) throw new Error(`famille ${family}, action ${v.id} : update vaut true ou est absent`);
+  return { id: v.id, label: v.label, ...(isText(v.confirm) ? { confirm: v.confirm } : {}), ...(v.update === true ? { update: true } : {}) };
+}
+
+/** Version d'un firmware telle qu'une famille l'ecrit (« 0.2.21 », « 0.2.21-test171 ») : un texte court,
+ *  sans espace ni balisage. Le coeur ne la compare pas, il la montre. */
+const VERSION_RE = /^[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}$/;
+
+function asFeature(v: unknown, family: string): FeatureDecl {
+  if (!isObj(v) || typeof v.id !== "string" || !NAME_RE.test(v.id)) throw new Error(`famille ${family} : fonction sans identifiant valable`);
+  if (!isText(v.label)) throw new Error(`famille ${family}, fonction ${v.id} : libelle fr et en requis`);
+  if (typeof v.since !== "string" || !VERSION_RE.test(v.since)) throw new Error(`famille ${family}, fonction ${v.id} : version qui l'apporte (since) invalide « ${String(v.since)} »`);
+  return { id: v.id, label: v.label, since: v.since };
 }
 
 function asBoxFile(v: unknown, family: string): BoxFileDecl {
@@ -233,6 +245,8 @@ function asBoxList(v: unknown, family: string): BoxListDecl {
     fields.push(f);
   }
   // l'interrupteur de la ligne : une case du schema, toujours visible
+  // fonction exigee : un identifiant ici, son existence dans les `features` se verifie dans asFamily
+  if (v.requires !== undefined && (typeof v.requires !== "string" || !NAME_RE.test(v.requires))) throw new Error(`${at} : fonction exigee (requires) invalide`);
   if (v.enabled !== undefined && !fields.some((f) => f.key === v.enabled && f.kind === LIST_FIELD.toggle && !f.visibleWhen))
     throw new Error(`${at} : interrupteur (enabled) = cle d'une case toujours visible`);
   // valeurs par defaut : cles connues, valeurs de la forme du champ (options du boitier inconnues ici)
@@ -249,7 +263,7 @@ function asBoxList(v: unknown, family: string): BoxListDecl {
     }
   }
   return { id: v.id, label: v.label, addLabel: v.addLabel, max: v.max, fields, ...(isHint(v.hint) ? { hint: v.hint } : {}),
-    ...(defaults ? { defaults } : {}), ...(typeof v.enabled === "string" ? { enabled: v.enabled } : {}) };
+    ...(defaults ? { defaults } : {}), ...(typeof v.enabled === "string" ? { enabled: v.enabled } : {}), ...(typeof v.requires === "string" ? { requires: v.requires } : {}) };
 }
 
 /** Declaration verifiee piece par piece (elle vient d'un plugin), ou une erreur qui dit quoi. */
@@ -268,12 +282,18 @@ export function asFamily(v: unknown): FamilyDecl {
   const boxControls = v.boxControls === undefined ? [] : Array.isArray(v.boxControls) ? v.boxControls.map((c) => asBoxControl(c, id)) : null;
   if (!boxControls) throw new Error(`famille ${id} : actions du boitier en liste`);
   if (new Set(boxControls.map((c) => c.id)).size !== boxControls.length) throw new Error(`famille ${id} : deux actions du boitier ont le meme identifiant`);
+  if (boxControls.filter((c) => c.update).length > 1) throw new Error(`famille ${id} : une seule action du boitier installe la mise a jour (update)`);
+  const features = v.features === undefined ? [] : Array.isArray(v.features) ? v.features.map((x) => asFeature(x, id)) : null;
+  if (!features) throw new Error(`famille ${id} : fonctions (features) en liste`);
+  if (new Set(features.map((x) => x.id)).size !== features.length) throw new Error(`famille ${id} : deux fonctions ont le meme identifiant`);
   const boxFiles = v.boxFiles === undefined ? [] : Array.isArray(v.boxFiles) ? v.boxFiles.map((x) => asBoxFile(x, id)) : null;
   if (!boxFiles) throw new Error(`famille ${id} : fichiers du boitier en liste`);
   if (new Set(boxFiles.map((x) => x.id)).size !== boxFiles.length) throw new Error(`famille ${id} : deux fichiers du boitier ont le meme identifiant`);
   const boxLists = v.boxLists === undefined ? [] : Array.isArray(v.boxLists) ? v.boxLists.map((x) => asBoxList(x, id)) : null;
   if (!boxLists) throw new Error(`famille ${id} : listes du boitier en liste`);
   if (new Set(boxLists.map((x) => x.id)).size !== boxLists.length) throw new Error(`famille ${id} : deux listes du boitier ont le meme identifiant`);
+  for (const l of boxLists) if (l.requires !== undefined && !features.some((x) => x.id === l.requires))
+    throw new Error(`famille ${id}, liste ${l.id} : fonction exigee « ${l.requires} » non declaree (features)`);
   const writeList = v.writeList;
   if (writeList !== undefined && typeof writeList !== "function") throw new Error(`famille ${id} : writeList() doit etre une fonction`);
   if (boxLists.length && typeof writeList !== "function") throw new Error(`famille ${id} : des listes du boitier sans writeList()`);
@@ -292,7 +312,7 @@ export function asFamily(v: unknown): FamilyDecl {
   for (const k of kinds) for (const st of k.settings ?? []) if (st.kind === DEVICE_SETTING.devices)
     for (const t of st.kinds) if (!kinds.some((x) => x.id === t)) throw new Error(`famille ${id}, type ${k.id}/reglage ${st.key} : type « ${t} » inconnu`);
   const decl: FamilyDecl = {
-    id, label: v.label, icon, contract: FAMILY_CONTRACT, topicRoot: v.topicRoot, kinds, ...(boxControls.length ? { boxControls } : {}), ...(boxFiles.length ? { boxFiles } : {}), ...(boxLists.length ? { boxLists } : {}),
+    id, label: v.label, icon, contract: FAMILY_CONTRACT, topicRoot: v.topicRoot, kinds, ...(boxControls.length ? { boxControls } : {}), ...(boxFiles.length ? { boxFiles } : {}), ...(boxLists.length ? { boxLists } : {}), ...(features.length ? { features } : {}),
     read: (msg) => read.call(v, msg) as readonly Fact[],
     command: (target, control, value) => command.call(v, target, control, value) as ReturnType<FamilyDecl["command"]>,
     ...(typeof configure === "function" ? { configure: (target: Required<CommandTarget>, values: Readonly<Record<string, SettingValue>>) => configure.call(v, target, values) as ReturnType<NonNullable<FamilyDecl["configure"]>> } : {}),
@@ -346,7 +366,11 @@ export type BoxEvent = { at: number; level: EventLevel; code: string; text: Loca
 export type BoxState = { online: boolean | null; disabled: boolean; forgotten: boolean; firmware: string | null; board: string | null; latest: string | null; trial: boolean | null; previous: string | null;
   /** installation du firmware en cours, null si aucune (ou boitier hors ligne : plus rien ne la suit) */
   update: UpdateProgress | null;
-  actions: Map<string, boolean>; health: BoxHealth; network: BoxNetwork; devices: Map<string, DeviceState>; events: BoxEvent[];
+  actions: Map<string, boolean>;
+  /** fonctions declarees que le boitier gere (true) ou non (false), d'apres sa famille ; absente : il
+   *  n'en a rien dit */
+  features: Map<string, boolean>;
+  health: BoxHealth; network: BoxNetwork; devices: Map<string, DeviceState>; events: BoxEvent[];
   /** etats arrives AVANT l'annonce de leur appareil (par appareil, puis par controle), en attente de celle-ci */
   early: Map<string, Map<string, ControlValue>>;
   /** listes du boitier (boxLists), par identifiant, telles qu'il les a publiees */
@@ -472,7 +496,7 @@ export function applyFacts(f: FamilyDecl, box: string, facts: unknown, now: numb
   const refused: string[] = [];
   if (!Array.isArray(facts)) return ["read() n'a pas rendu une liste"];
   let s = boxes.get(key(f.id, box));
-  if (!s) { s = { online: null, disabled: false, forgotten: false, firmware: null, board: null, latest: null, trial: null, previous: null, update: null, actions: new Map(), health: {}, network: {}, devices: new Map(), early: new Map(), lists: new Map(), events: [] }; boxes.set(key(f.id, box), s); }
+  if (!s) { s = { online: null, disabled: false, forgotten: false, firmware: null, board: null, latest: null, trial: null, previous: null, update: null, actions: new Map(), features: new Map(), health: {}, network: {}, devices: new Map(), early: new Map(), lists: new Map(), events: [] }; boxes.set(key(f.id, box), s); }
   for (const x of facts) {
     if (!isObj(x)) { refused.push("fait : objet attendu"); continue; }
     switch (x.fact) {
@@ -567,6 +591,13 @@ export function applyFacts(f: FamilyDecl, box: string, facts: unknown, now: numb
           else for (const [id, on] of Object.entries(x.actions)) {
             if (typeof on === "boolean" && (f.boxControls ?? []).some((c) => c.id === id)) s.actions.set(id, on);
             else refused.push(`boitier : action « ${id} » non declaree`);
+          }
+        }
+        if (x.features !== undefined) {
+          if (!isObj(x.features)) refused.push("boitier : fonctions en objet");
+          else for (const [id, on] of Object.entries(x.features)) {
+            if (typeof on === "boolean" && (f.features ?? []).some((d) => d.id === id)) s.features.set(id, on);
+            else refused.push(`boitier : fonction « ${id} » non declaree`);
           }
         }
         break;
@@ -701,6 +732,15 @@ export function buildFileRequest(f: FamilyDecl, box: string, file: string): { to
   return r.retain ? { error: "demande de fichier retenue : refusee" } : r;
 }
 
+/** La fonction qu'exige une liste du boitier et que CE boitier a dit ne pas gerer (sa famille l'a lu de
+ *  sa version), ou null : la liste ne l'exige pas, il la gere, ou il n'en a encore rien dit. Seul juge
+ *  de « liste hors de portee de ce firmware », pour l'envoi comme pour l'affichage. */
+export function missingFeature(f: FamilyDecl, box: string, list: BoxListDecl): FeatureDecl | null {
+  if (list.requires === undefined) return null;
+  if (boxState(f.id, box)?.features.get(list.requires) !== false) return null;
+  return (f.features ?? []).find((x) => x.id === list.requires) ?? null;
+}
+
 /** Envoi d'une liste du boitier (un `boxLists` de sa famille), modifiee par un utilisateur : verifiee
  *  ENTIERE contre son schema et les options que le boitier a donnees (checkListItems), traduite par la
  *  famille, puis bornee au boitier comme une commande. Jamais retenue : rejouee a chaque connexion, elle
@@ -711,6 +751,9 @@ export function buildListWrite(f: FamilyDecl, box: string, list: string, items: 
   const decl = (f.boxLists ?? []).find((d) => d.id === list);
   const writer = listWriters.get(f);
   if (!decl || !writer) return { error: "liste du boitier inconnue" };
+  // le firmware du boitier ne la gere pas : rien a lui envoyer, il ne saurait pas la lire
+  const missing = missingFeature(f, box, decl);
+  if (missing) return { error: `ce boitier ne gere pas cette liste (firmware ${missing.since} ou plus recent requis)` };
   const st = boxState(f.id, box)?.lists.get(decl.id);
   if (!st || st.items === null) return { error: "liste pas encore recue du boitier" };
   const r = checkListItems(decl, st.options, items, LIST_CHECK.write);

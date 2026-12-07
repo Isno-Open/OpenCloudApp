@@ -48,7 +48,7 @@ le plugin rend une liste de faits, que le cœur vérifie avant de les appliquer 
 | `presence` | en ligne ou non ; `disabled` : hors ligne parce que le boîtier a coupé lui-même le cloud (et l'a annoncé) ; `forgotten` : le boîtier a été oublié sur lui-même (certificat effacé) | pastille, commandes actives ou grisées, « vu il y a », « cloud désactivé sur le boîtier » ; un boîtier oublié est retiré de son compte |
 | `device` | appareil vu : identifiant, type (`kinds`), nom, contrôles masqués ou renommés | la carte de l'appareil |
 | `state` | valeurs de l'appareil, par contrôle | l'état sur la carte |
-| `box` | version du firmware, dernière version disponible ; `update` : installation en cours (`inProgress`) et son avancement (`percent`, de 0 à 100, facultatif) | page boîtier, bouton de mise à jour, « Installation en cours, N % » à sa place |
+| `box` | version du firmware, dernière version disponible ; `update` : installation en cours (`inProgress`) et son avancement (`percent`, de 0 à 100, facultatif) ; `features` : les fonctions déclarées que ce boîtier gère ou non | page boîtier, bouton de mise à jour, « Installation en cours, N % » à sa place ; onglet d'une liste que le firmware ne gère pas |
 | `event` | niveau (info ou alerte), code, texte FR et EN, appareil éventuel | notifications, journal |
 | `gone` | appareil retiré du boîtier | sa carte disparaît |
 | `file` | fichier demandé au boîtier (`boxFiles`) et son contenu | téléchargement, jamais gardé |
@@ -162,6 +162,36 @@ lisible, sans se modifier.
 
 `writeList` n'apparaît pas dans la famille que le registre rend : le portail ne l'appelle que par sa
 vérification (`device-families.ts`, `buildListWrite`).
+
+### Fonctions d'un firmware : `features` et `requires`
+
+Une liste arrive souvent avec une version du firmware (les programmes horaires d'OpenProfalux, en
+0.2.21). Un boîtier plus ancien ne la gère pas : sans rien de plus, il aurait un onglet vide, non
+modifiable, sans explication. La famille déclare donc les **fonctions** de son firmware et la version
+qui les apporte, et une liste peut en exiger une :
+
+```ts
+features: [{ id: "schedules", label: { fr: "Programmes horaires", en: "Schedules" }, since: "0.2.21" }],
+boxLists: [{ id: "horaires", requires: "schedules", /* … */ }],
+```
+
+**C'est la famille qui juge, boîtier par boîtier.** Elle seule connaît le format de ses versions
+(suffixes de build, numérotation) : elle lit la version publiée par le boîtier et rend, dans le fait
+`box`, `features: { schedules: false }`. Comme `actions`, un fait partiel ne touche que les fonctions
+qu'il nomme, et une fonction non déclarée est écartée (journal). **Le cœur ne compare aucune version** :
+`since` est montrée telle quelle.
+
+- `requires` doit nommer une fonction déclarée dans `features` : sinon la famille est refusée à
+  l'enregistrement.
+- Le boîtier a dit ne pas gérer la fonction : l'onglet de la liste **reste**, mais affiche à la place de
+  l'éditeur « Cette fonction demande le firmware 0.2.21 ou plus récent. Ce boîtier est en 0.2.20. », et
+  le bouton de mise à jour du boîtier quand il est possible. L'envoi de la liste est refusé par le
+  serveur, avec la même raison (`missingFeature`, seul juge, pour l'affichage comme pour l'envoi).
+- Tant que le boîtier n'a rien dit de la fonction, rien ne change : l'éditeur s'affiche comme avant.
+
+**Le bouton de mise à jour.** Le cœur ne sait pas lequel des `boxControls` installe une nouvelle
+version : la famille le marque `update: true` (une seule action par famille). C'est la même action, avec
+la même confirmation, que dans l'onglet Configuration.
 
 ### Les cartes : un vocabulaire fixé par le cœur
 
