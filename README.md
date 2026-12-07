@@ -153,7 +153,7 @@ est posé, a priorité.
 
 ## Enrôler un appareil
 Aujourd'hui (firmware OpenProfalux 0.2.15) : l'utilisateur obtient un **code** dans « Ajouter », puis le
-saisit dans l'onglet Cloud du boîtier ; le boîtier l'échange contre son certificat (`/api/enroll`).
+saisit dans la section Cloud de l'onglet Réseau du boîtier ; le boîtier l'échange contre son certificat (`/api/enroll`).
 
 Le portail sait aussi le parcours inverse, prévu pour les prochains firmwares : le boîtier affiche un
 **code et un QR code**, l'utilisateur le scanne ou le saisit sur `/lier`, confirme, et le boîtier
