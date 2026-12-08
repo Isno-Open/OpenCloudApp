@@ -109,8 +109,13 @@ export const BLOCK = {
   history: "history",
   /** filtres en puces : chacun est un lien qui pose `param` dans l'adresse de la page */
   filters: "filters",
+  /** l'instant present en tuile : un pictogramme du ciel, une valeur en grand, quelques paires libelle, valeur */
+  now: "now",
 } as const;
 export type BlockKind = (typeof BLOCK)[keyof typeof BLOCK];
+/** Etat du ciel d'une tuile `now` : le portail en dessine le pictogramme. */
+export const SKY = { clear: "clear", partly: "partly", cloudy: "cloudy" } as const;
+export type Sky = (typeof SKY)[keyof typeof SKY];
 /** Teinte d'un resultat d'historique : fait, rate, simple information. */
 export const TONE = { ok: "ok", ko: "ko", neutral: "neutral" } as const;
 export type Tone = (typeof TONE)[keyof typeof TONE];
@@ -131,7 +136,8 @@ export type Block =
   | { kind: typeof BLOCK.day; title: string; tag?: string; band?: { from: number; to: number }; marks: readonly number[]; rows: readonly DayRow[]; note?: string }
   | { kind: typeof BLOCK.alerts; title: string; empty?: string; items: readonly AlertItem[] }
   | { kind: typeof BLOCK.history; title: string; columns: readonly string[]; groups: readonly { title: string; rows: readonly HistoryRow[] }[]; empty?: string; note?: string }
-  | { kind: typeof BLOCK.filters; param: string; items: readonly { value: string; label: string }[]; current: string };
+  | { kind: typeof BLOCK.filters; param: string; items: readonly { value: string; label: string }[]; current: string }
+  | { kind: typeof BLOCK.now; title: string; sky: Sky; value: string; caption: string; rows: readonly { label: string; value: string }[] };
 
 /** Ce qu'un module recoit a chaque appel d'un ecran : le compte connecte et la langue de la page. */
 export type ModuleContext = { account: string; lang: keyof LocalizedText };
@@ -152,17 +158,10 @@ export type ModulePageDecl = { id: string; label: LocalizedText; icon: Icon; lea
  *  court sur la ligne de l'appareil (ex. « soleil »), ou null. Les valeurs recues par `save` sont deja
  *  verifiees contre `fields` (types, bornes, options). */
 type PanelCtx<Extra> = ModuleContext & { box: ModuleBox } & Extra;
-/** Page propre a un module, dans le menu du haut (/reglage/<id>) : les panneaux (de boitier et d'appareil) qui
- *  declarent le meme `id` quittent la page du boitier et s'y retrouvent, de tous les boitiers du compte. */
-export type ModuleTab = { id: string; label: LocalizedText;
-  /** L'icone de son entree dans le menu du haut (obligatoire : sans entree, ses panneaux seraient introuvables). */
-  icon: Icon };
 export type DevicePanelDecl = { id: string; label: LocalizedText; option?: string; fields: readonly SettingField[];
   /** Liste du boitier (identifiant de sa famille, ex. les programmes horaires) dans l'onglet de laquelle le panneau
    *  s'affiche, sous la liste et par appareil, au lieu du reglage de l'appareil. Absente : reglage de l'appareil. */
   list?: string;
-  /** Onglet propre au module (prime sur `list`). */
-  tab?: ModuleTab;
   applies(box: ModuleBox, device: ModuleDevice): boolean;
   load(ctx: PanelCtx<{ device: ModuleDevice }>): Promise<Record<string, SettingValue>>;
   save(ctx: PanelCtx<{ device: ModuleDevice }>, values: Readonly<Record<string, SettingValue>>): Promise<ModuleResult>;
@@ -174,8 +173,9 @@ export type DevicePanelDecl = { id: string; label: LocalizedText; option?: strin
 export type BoxPanelDecl = { id: string; label: LocalizedText; hint?: LocalizedText; option?: string; fields: readonly SettingField[];
   /** Liste du boitier dans l'onglet de laquelle le panneau s'affiche, sous la liste, au lieu de l'onglet Gerer. */
   list?: string;
-  /** Onglet propre au module (prime sur `list`). */
-  tab?: ModuleTab;
+  /** Le panneau va dans la colonne d'informations de la page Appareils (ce qu'il montre d'abord, ses reglages
+   *  derriere une roue), au lieu de la page du boitier. Prime sur `list`. */
+  aside?: boolean;
   geo?: { lat: string; lon: string };
   applies(box: ModuleBox): boolean;
   load(ctx: PanelCtx<object>): Promise<Record<string, SettingValue>>;

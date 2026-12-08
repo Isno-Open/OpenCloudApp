@@ -4,7 +4,7 @@ import { LANG, type Lang } from './i18n.ts';
 
 type ModuleText = {
   included: string; notIncluded: string; saveError: string; actionError: string; actionDone: string;
-  geoUse: string; geoWaiting: string; geoRefused: string; geoUnavailable: string; geoFilled: string;
+  settings: string; showMore: string; showLess: string; geoUse: string; geoWaiting: string; geoRefused: string; geoUnavailable: string; geoFilled: string;
   modulesTitle: string; modulesEmpty: string; notIncludedShort: string;
   notifTitle: string; notifReceive: string; notifTest: string; notifTestSent: string; notifTestFailed: string; notifIos: string;
   notifUnsupported: string; notifUnavailable: string; notifBlocked: string; notifSaved: string; notifError: string;
@@ -15,7 +15,7 @@ export const MODULE_TEXT = {
   [LANG.fr]: {
     included: 'inclus', notIncluded: "Ce module n'est pas inclus dans votre offre.", saveError: "L'enregistrement a échoué.",
     actionError: "L'action a échoué.", actionDone: 'Fait.',
-    geoUse: 'Utiliser ma position actuelle', geoWaiting: 'Position demandée au navigateur…', geoRefused: 'Position refusée par le navigateur.',
+    settings: 'Réglages', showMore: 'Afficher la suite', showLess: 'Replier', geoUse: 'Utiliser ma position actuelle', geoWaiting: 'Position demandée au navigateur…', geoRefused: 'Position refusée par le navigateur.',
     geoUnavailable: 'Ce navigateur ne donne pas de position.', geoFilled: 'Position remplie : enregistrez pour la garder.',
     modulesTitle: 'Modules', modulesEmpty: 'Aucun module sur ce portail.', notIncludedShort: 'non inclus',
     notifTitle: 'Notifications sur ce téléphone', notifReceive: 'Recevoir les alertes sur cet appareil',
@@ -30,7 +30,7 @@ export const MODULE_TEXT = {
   [LANG.en]: {
     included: 'included', notIncluded: 'This module is not included in your plan.', saveError: 'Saving failed.',
     actionError: 'The action failed.', actionDone: 'Done.',
-    geoUse: 'Use my current location', geoWaiting: 'Asking the browser for the location…', geoRefused: 'The browser refused the location.',
+    settings: 'Settings', showMore: 'Show more', showLess: 'Collapse', geoUse: 'Use my current location', geoWaiting: 'Asking the browser for the location…', geoRefused: 'The browser refused the location.',
     geoUnavailable: 'This browser gives no location.', geoFilled: 'Location filled in: save to keep it.',
     modulesTitle: 'Modules', modulesEmpty: 'No module on this portal.', notIncludedShort: 'not included',
     notifTitle: 'Notifications on this phone', notifReceive: 'Receive alerts on this device',

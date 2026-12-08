@@ -21,4 +21,3 @@ export type BoxData = Of<typeof S.boxScreen>;
 export type UserDetailData = Of<typeof S.userDetailScreen>;
 export type SetupData = Of<typeof S.setupScreen>;
 export type ModuleData = Of<typeof S.moduleScreen>;
-export type ModuleTabData = Of<typeof S.moduleTabScreen>;

@@ -97,8 +97,9 @@
   const usable = $derived(new Set((b.lists ?? []).filter((l) => !l.missing).map((l) => l.id)));
   // un panneau qui a sa page (`tab`) n'est pas sur la page du boitier : sa place est la page du menu du haut,
   // qui regroupe ses panneaux de tous les boitiers ; le signe `page:` ne correspond a aucun endroit d'ici
+  // un panneau de la colonne d'informations (page Appareils) n'est pas sur la page du boitier
   const placeOf = (p: PanelData): string | null =>
-    p.tab !== null ? `page:${p.tab.id}` : p.list !== null && usable.has(p.list) ? p.list : null;
+    p.aside ? 'aside' : p.list !== null && usable.has(p.list) ? p.list : null;
   const boxPanelsIn = (list: string | null): PanelData[] => boxModules.filter((p) => placeOf(p) === list);
   const devicePanelsIn = (list: string | null): DeviceModules =>
     Object.fromEntries(Object.entries(modules).map(([slug, m]) => [slug, { panels: m.panels.filter((p) => placeOf(p) === list), badges: m.badges }]));

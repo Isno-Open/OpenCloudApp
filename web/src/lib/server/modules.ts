@@ -13,7 +13,7 @@ import type { LocalizedText, Icon } from '@opencloudapp/core/plugin-contract.js'
 import { PANEL_SCOPE, type PanelScope, type PanelData, type ModulePageData, type AccountModules } from '#lib/module-view.ts';
 import { installableEnabled } from '#lib/server/pwa.ts';
 import { plugins } from '#lib/server/auth.ts';
-import { moduleHref, moduleTabHref, NAV_ICON, type Lang, type NavItem } from '#lib/i18n.ts';
+import { moduleHref, NAV_ICON, type Lang, type NavItem } from '#lib/i18n.ts';
 
 /** Droit du compte : toujours vrai pour un ecran sans option. */
 const granted = (account: string, option: string | undefined): Promise<boolean> => (option === undefined ? Promise.resolve(true) : optionGrantedFor(account, option));
@@ -23,25 +23,6 @@ const log = (where: string, e: unknown): void => console.error(`[modules] ${wher
 export async function moduleNav(account: string, lang: Lang): Promise<NavItem[]> {
   await plugins();
   const out: NavItem[] = [];
-  // les onglets de modules qui demandent leur entree (icone) : une page qui regroupe leurs panneaux de tous les
-  // boitiers du compte (on regle des volets, peu importe le boitier qui les porte)
-  const tabBoxes = new Map<string, { label: string; icon: Icon; boxes: string[] }>();
-  for (const d of await listDevices(account)) {
-    const box = moduleBox(d, deviceOnline(d.firmware, d.deviceId));
-    // les panneaux de boitier et d'appareil : une page peut n'avoir que les uns ou que les autres (revue Codex)
-    const applying = [...boxModulePanels().filter((p) => p.applies(box)),
-      ...deviceModulePanels().filter((p) => box.devices.some((dev) => p.applies(box, dev)))];
-    for (const p of applying) {
-      if (!p.tab || !(await granted(account, p.option))) continue;
-      const t = tabBoxes.get(p.tab.id) ?? { label: p.tab.label[lang], icon: p.tab.icon, boxes: [] };
-      if (!t.boxes.includes(box.id)) t.boxes.push(box.id);
-      tabBoxes.set(p.tab.id, t);
-    }
-  }
-  for (const [id, t] of tabBoxes) {
-    const href = moduleTabHref(id, lang);
-    out.push({ href, label: t.label.toLowerCase(), prefix: null, icon: NAV_ICON.module, pluginIcon: t.icon });
-  }
   for (const p of modulePages()) {
     if (p.boxTab) continue;   // page propre a un boitier : un onglet de sa page, pas le menu du haut
     if (!(await granted(account, p.option))) continue;
@@ -98,7 +79,7 @@ export async function devicePanels(account: string, lang: Lang, boxId: string): 
       if (!slot) { slot = { panels: [], badges: [] }; out.set(device.id, slot); }
       const ctx = { account, lang, box, device };
       const data: PanelData = { plugin: p.plugin, id: p.id, label: p.label[lang], hint: null, withOption: p.option !== undefined, included: ok,
-        fields: ok ? [...p.fields] : [], values: {}, blocks: [], geo: null, list: p.list ?? null, tab: p.tab ? { id: p.tab.id, label: p.tab.label[lang] } : null };
+        fields: ok ? [...p.fields] : [], values: {}, blocks: [], geo: null, list: p.list ?? null, aside: false };
       if (ok) {
         try {
           data.values = await p.load(ctx);
@@ -125,12 +106,32 @@ export async function boxPanels(account: string, lang: Lang, boxId: string): Pro
     if (!p.applies(box)) continue;
     const ok = await granted(account, p.option);
     const data: PanelData = { plugin: p.plugin, id: p.id, label: p.label[lang], hint: p.hint ? p.hint[lang] : null, withOption: p.option !== undefined, included: ok,
-      fields: ok ? [...p.fields] : [], values: {}, blocks: [], geo: p.geo ?? null, list: p.list ?? null, tab: p.tab ? { id: p.tab.id, label: p.tab.label[lang] } : null };
+      fields: ok ? [...p.fields] : [], values: {}, blocks: [], geo: p.geo ?? null, list: p.list ?? null, aside: p.aside === true };
     if (ok) {
       try { data.values = await p.load({ account, lang, box }); data.blocks = p.view ? [...await p.view({ account, lang, box })] : []; }
       catch (e) { log(`${p.plugin}/${p.id}`, e); }
     }
     out.push(data);
+  }
+  return out;
+}
+
+/** La colonne d'informations de la page Appareils : les panneaux `aside` de chaque boitier du compte, ceux
+ *  auxquels il a droit (un panneau non inclus n'y a rien a dire). */
+export async function asidePanels(account: string, lang: Lang): Promise<{ boxId: string; boxName: string; panel: PanelData }[]> {
+  const out: { boxId: string; boxName: string; panel: PanelData }[] = [];
+  for (const d of await listDevices(account)) {
+    for (const panel of await boxPanels(account, lang, d.deviceId)) if (panel.aside && panel.included) out.push({ boxId: d.deviceId, boxName: d.name ?? d.deviceId, panel });
+  }
+  return out;
+}
+
+/** L'etat que les modules posent sur chaque appareil (leurs mots courts), par boitier puis par appareil. */
+export async function deviceNotes(account: string, lang: Lang): Promise<Record<string, Record<string, string[]>>> {
+  const out: Record<string, Record<string, string[]>> = {};
+  for (const d of await listDevices(account)) {
+    const per = await devicePanels(account, lang, d.deviceId);
+    out[d.deviceId] = Object.fromEntries(Object.entries(per).map(([id, m]) => [id, m.badges]));
   }
   return out;
 }

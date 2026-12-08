@@ -5,6 +5,7 @@
   import UnknownDeviceCard from '#lib/components/devices/UnknownDeviceCard.svelte';
   import LinkCodeForm from '#lib/components/LinkCodeForm.svelte';
   import GearIcon from '#lib/components/ui/GearIcon.svelte';
+  import AsidePanel from '#lib/components/modules/AsidePanel.svelte';
   import { t, ROUTES, appareilHref, otherLang } from '#lib/i18n.ts';
   import { isKnownAppareil } from '#lib/types.ts';
   import { relativeTime } from '#lib/time.ts';
@@ -77,6 +78,16 @@
 <CloudLayout title={s.appareilsTitle} lang={data.lang} altUrl={ROUTES.appareils[otherLang(data.lang)]} shell={data.shell}>
   <div class="page-head"><h1>{s.appareilsTitle}</h1></div>
   <p class="lead">{data.account.email} · {s.leadAppareils(data.boitiers.length)}</p>
+  <!-- les appareils, et a cote la colonne d'informations des modules (meteo...) quand il y en a -->
+  <div class={['devices-layout', { 'with-aside': data.asides.length > 0 }]}>
+  {#if data.asides.length}
+    <aside class="devices-aside">
+      {#each data.asides as x (`${x.boxId}/${x.panel.plugin}/${x.panel.id}`)}
+        <AsidePanel panel={x.panel} boxId={x.boxId} place={data.boitiers.length > 1 ? x.boxName : null} lang={data.lang} />
+      {/each}
+    </aside>
+  {/if}
+  <div class="devices-main">
   {#each data.boitiers as b (b.id)}
     {@const covers = coversOf(b.id)}
     <section class="appareil-group">
@@ -98,7 +109,7 @@
             <div class={['drag-item', { dragging: drag?.box === b.id && drag.slug === a.slug }]} data-drag-box={b.id} data-drag-slug={a.slug} animate:flip={{ duration: 160 }}>
               {#snippet grip()}{#if movable}<button type="button" class="grip" title={s.dragHandle} aria-label={s.dragHandle}
                 onpointerdown={(e) => startDrag(b.id, a.slug, e)}>⠿</button>{/if}{/snippet}
-              {#if isKnownAppareil(a)}<DeviceCard appareil={a} boitierName={b.name} lang={data.lang} grouped {grip} />
+              {#if isKnownAppareil(a)}<DeviceCard appareil={a} boitierName={b.name} lang={data.lang} grouped {grip} notes={data.notes[b.id]?.[a.slug] ?? []} />
               {:else}<UnknownDeviceCard appareil={a} boitierName={b.name} lang={data.lang} grouped {grip} />{/if}
             </div>
           {/each}
@@ -116,4 +127,20 @@
       <p class="legacy">{s.legacyHint} <a href={ROUTES.ajouter[data.lang]}>{s.legacyLink}</a></p>
     </section>
   {/each}
+  </div>
+  </div>
 </CloudLayout>
+
+<style>
+  /* PC : la liste a gauche, la colonne d'informations a droite ; ecran etroit : la colonne d'abord, la liste dessous */
+  .devices-layout { display: grid; gap: var(--gap); align-items: start; }
+  .devices-main { min-width: 0; }
+  .devices-aside { display: grid; align-content: start; }
+  @media (min-width: 980px) {
+    .devices-layout.with-aside { grid-template-columns: minmax(0, 1fr) 20rem; }
+    /* a cote de la colonne : deux appareils par ligne quand meme */
+    .devices-layout.with-aside :global(.hw-grid) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); }
+    .devices-layout.with-aside .devices-aside { grid-column: 2; grid-row: 1; position: sticky; top: 1rem; }
+    .devices-layout.with-aside .devices-main { grid-column: 1; grid-row: 1; }
+  }
+</style>
