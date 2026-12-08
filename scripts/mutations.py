@@ -54,7 +54,7 @@ MUTATIONS = [
     ("server/src/module-surfaces.ts", "...asTab(v.tab, where), ...(geo", "...(geo"),
     ("server/src/module-surfaces.ts", "  if (!isObj(v) || typeof v.id !== \"string\" || !NAME_RE.test(v.id) || !isText(v.label)) throw new Error(`${at} : onglet invalide`);",
      "  if (!isObj(v) || typeof v.id !== \"string\" || !isText(v.label)) throw new Error(`${at} : onglet invalide`);"),
-    ("server/src/module-surfaces.ts", "  if (!icon) throw new Error(`${at} : icone d'onglet invalide`);", "  if (!icon) return { tab: { id: v.id, label: v.label } };"),
+    ("server/src/module-surfaces.ts", "  if (!icon) throw new Error(`${at} : icone d'onglet invalide`);", "  if (!icon) return { tab: { id: v.id, label: v.label, icon: { glyph: \"?\" } } };"),
 ]
 
 def tests_pass() -> bool:

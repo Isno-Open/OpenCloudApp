@@ -98,11 +98,11 @@ const asOption = (v: unknown, at: string): { option?: string } => {
 /** Liste du boitier ou ranger un panneau : un identifiant de liste (NAME_RE des familles), ou rien. Le portail ne
  *  la verifie pas contre la famille ici (elle peut arriver apres le module) : une liste que le boitier n'a pas
  *  laisse le panneau a sa place ordinaire. */
-/** Onglet propre d'un panneau : un identifiant (NAME_RE des familles) et un libelle fr et en, ou rien. */
+/** Page propre d'un panneau : un identifiant (NAME_RE des familles), un libelle fr et en, une icone ; ou rien. */
 const asTab = (v: unknown, at: string): { tab?: ModuleTab } => {
   if (v === undefined) return {};
   if (!isObj(v) || typeof v.id !== "string" || !NAME_RE.test(v.id) || !isText(v.label)) throw new Error(`${at} : onglet invalide`);
-  if (v.icon === undefined) return { tab: { id: v.id, label: v.label } };
+  // l'icone est obligatoire : c'est l'entree du menu du haut, sans laquelle les panneaux seraient introuvables
   const icon = asIcon(v.icon);
   if (!icon) throw new Error(`${at} : icone d'onglet invalide`);
   return { tab: { id: v.id, label: v.label, icon } };

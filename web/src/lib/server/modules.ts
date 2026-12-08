@@ -28,8 +28,11 @@ export async function moduleNav(account: string, lang: Lang): Promise<NavItem[]>
   const tabBoxes = new Map<string, { label: string; icon: Icon; boxes: string[] }>();
   for (const d of await listDevices(account)) {
     const box = moduleBox(d, deviceOnline(d.firmware, d.deviceId));
-    for (const p of boxModulePanels()) {
-      if (!p.tab?.icon || !p.applies(box) || !(await granted(account, p.option))) continue;
+    // les panneaux de boitier et d'appareil : une page peut n'avoir que les uns ou que les autres (revue Codex)
+    const applying = [...boxModulePanels().filter((p) => p.applies(box)),
+      ...deviceModulePanels().filter((p) => box.devices.some((dev) => p.applies(box, dev)))];
+    for (const p of applying) {
+      if (!p.tab || !(await granted(account, p.option))) continue;
       const t = tabBoxes.get(p.tab.id) ?? { label: p.tab.label[lang], icon: p.tab.icon, boxes: [] };
       if (!t.boxes.includes(box.id)) t.boxes.push(box.id);
       tabBoxes.set(p.tab.id, t);

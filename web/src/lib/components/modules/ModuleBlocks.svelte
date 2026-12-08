@@ -31,7 +31,8 @@
   const filterHref = (param: string, value: string): string => {
     const u = new URL(current.url.href);
     if (value) u.searchParams.set(param, value); else u.searchParams.delete(param);
-    return `${u.pathname}${u.search}`;
+    // l'ancre aussi : dans un onglet de la page du boitier, le filtre garde son onglet (revue Codex, PR 31)
+    return `${u.pathname}${u.search}${u.hash}`;
   };
 </script>
 
