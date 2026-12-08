@@ -14,9 +14,10 @@
   import { PANEL_SCOPE, type PanelData } from '#lib/module-view.ts';
 
   /** siblings : les autres appareils du meme boitier (un reglage peut en choisir, ex. membres d'une centrale) */
-  /** panels : les panneaux des modules qui concernent cet appareil, sous ses reglages */
-  interface Props { appareil: KnownAppareil; siblings: readonly Appareil[]; panels?: readonly PanelData[]; lang: Lang; }
-  const { appareil: a, siblings, panels = [], lang }: Props = $props();
+  /** panels : les panneaux des modules qui concernent cet appareil, sous ses reglages ; panelsOnly : seulement eux
+   *  (l'onglet d'une liste du boitier ou un module range son panneau, ex. Soleil et meteo sous Horaires) */
+  interface Props { appareil: KnownAppareil; siblings: readonly Appareil[]; panels?: readonly PanelData[]; panelsOnly?: boolean; lang: Lang; }
+  const { appareil: a, siblings, panels = [], panelsOnly = false, lang }: Props = $props();
   const s = $derived(t(lang));
   const num = (v: ControlValue | undefined): number | null => (typeof v === 'number' ? v : null);
   const position = $derived(a.kind.controls.find((c) => c.kind === CONTROL.position && !a.hidden.includes(c.id)));
@@ -70,6 +71,7 @@
 </script>
 
 <div class="dev-edit" data-edit={a.slug}>
+  {#if !panelsOnly}
   <div class="dev-facts">
     <KeyValue label={s.typeWord} value={a.kind.label[lang]} />
     {#if pos !== null}<KeyValue label={s.posWord} value={`${pos} %`} />{/if}
@@ -80,6 +82,7 @@
     <div class="dev-settings" data-settings={a.slug}>
       <SettingsForm fields={settingsFields} values={settingsValues} {lang} onSave={saveSettings} idPrefix={`set-${a.boitierId}-${a.slug}`} />
     </div>
+  {/if}
   {/if}
   {#each panels as p (`${p.plugin}/${p.id}`)}
     <ModulePanel panel={p} scope={PANEL_SCOPE.device} boxId={a.boitierId} slug={a.slug} {lang} />

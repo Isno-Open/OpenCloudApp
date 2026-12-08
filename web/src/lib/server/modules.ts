@@ -62,7 +62,7 @@ export async function devicePanels(account: string, lang: Lang, boxId: string): 
       if (!slot) { slot = { panels: [], badges: [] }; out.set(device.id, slot); }
       const ctx = { account, lang, box, device };
       const data: PanelData = { plugin: p.plugin, id: p.id, label: p.label[lang], hint: null, withOption: p.option !== undefined, included: ok,
-        fields: ok ? [...p.fields] : [], values: {}, blocks: [], geo: null };
+        fields: ok ? [...p.fields] : [], values: {}, blocks: [], geo: null, list: p.list ?? null };
       if (ok) {
         try {
           data.values = await p.load(ctx);
@@ -89,7 +89,7 @@ export async function boxPanels(account: string, lang: Lang, boxId: string): Pro
     if (!p.applies(box)) continue;
     const ok = await granted(account, p.option);
     const data: PanelData = { plugin: p.plugin, id: p.id, label: p.label[lang], hint: p.hint ? p.hint[lang] : null, withOption: p.option !== undefined, included: ok,
-      fields: ok ? [...p.fields] : [], values: {}, blocks: [], geo: p.geo ?? null };
+      fields: ok ? [...p.fields] : [], values: {}, blocks: [], geo: p.geo ?? null, list: p.list ?? null };
     if (ok) {
       try { data.values = await p.load({ account, lang, box }); data.blocks = p.view ? [...await p.view({ account, lang, box })] : []; }
       catch (e) { log(`${p.plugin}/${p.id}`, e); }
