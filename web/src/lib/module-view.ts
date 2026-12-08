@@ -10,7 +10,9 @@ export type PanelScope = (typeof PANEL_SCOPE)[keyof typeof PANEL_SCOPE];
 /** Un panneau de module, tel que l'ecran le dessine. `included` faux : ni champs ni blocs (le module n'est pas
  *  appele). `withOption` : le panneau depend d'une option (l'ecran dit alors « inclus »). */
 export type PanelData = { plugin: string; id: string; label: string; hint: string | null; withOption: boolean; included: boolean;
-  fields: SettingField[]; values: Record<string, SettingValue>; blocks: Block[]; geo: { lat: string; lon: string } | null };
+  fields: SettingField[]; values: Record<string, SettingValue>; blocks: Block[]; geo: { lat: string; lon: string } | null;
+  /** Liste du boitier dans l'onglet de laquelle le panneau s'affiche (null : sa place ordinaire). */
+  list: string | null };
 
 /** Ce qu'une page de module montre. */
 export type ModulePageData = { plugin: string; id: string; label: string; lead: string | null; icon: Icon; withOption: boolean; included: boolean; blocks: Block[] };

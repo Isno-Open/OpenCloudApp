@@ -9,13 +9,15 @@
   import DeviceEdit from './DeviceEdit.svelte';
 
   /** modules : les panneaux de modules par appareil (sous son edition) et leurs mots courts (sur sa ligne) */
-  interface Props { appareils: readonly Appareil[]; modules?: DeviceModules; lang: Lang; }
-  const { appareils, modules = {}, lang }: Props = $props();
+  /** panelsOnly : seulement les appareils qui ont un panneau, et seulement leurs panneaux (onglet d'une liste) */
+  interface Props { appareils: readonly Appareil[]; modules?: DeviceModules; panelsOnly?: boolean; lang: Lang; }
+  const { appareils, modules = {}, panelsOnly = false, lang }: Props = $props();
   const s = $derived(t(lang));
-  const known = $derived(appareils.filter(isKnownAppareil));
-  let open = $state<string | null>(null);
+  // declaree AVANT `known` : le rendu serveur evalue `$derived` tout de suite
   /** Les panneaux d'un appareil : seulement une propriete PROPRE (un identifiant « constructor » n'herite de rien). */
   const of = (slug: string): DeviceModules[string] | undefined => (Object.hasOwn(modules, slug) ? modules[slug] : undefined);
+  const known = $derived(appareils.filter(isKnownAppareil).filter((a) => !panelsOnly || (of(a.slug)?.panels.length ?? 0) > 0));
+  let open = $state<string | null>(null);
 </script>
 
 <div class="dev-list">
@@ -30,7 +32,7 @@
         <button type="button" class={['btn', 'sm', { primary: open === a.id }]} aria-expanded={open === a.id} data-edit-toggle
           onclick={() => { open = open === a.id ? null : a.id; }}>{open === a.id ? s.editClose : s.editOpen}</button>
       </div>
-      {#if open === a.id}<DeviceEdit appareil={a} siblings={appareils} panels={of(a.slug)?.panels ?? []} {lang} />{/if}
+      {#if open === a.id}<DeviceEdit appareil={a} siblings={appareils} panels={of(a.slug)?.panels ?? []} {panelsOnly} {lang} />{/if}
     </div>
   {:else}
     <p class="note">{s.noDeviceToSet}</p>

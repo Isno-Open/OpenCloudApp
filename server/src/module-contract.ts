@@ -150,6 +150,9 @@ export type ModulePageDecl = { id: string; label: LocalizedText; icon: Icon; lea
  *  verifiees contre `fields` (types, bornes, options). */
 type PanelCtx<Extra> = ModuleContext & { box: ModuleBox } & Extra;
 export type DevicePanelDecl = { id: string; label: LocalizedText; option?: string; fields: readonly SettingField[];
+  /** Liste du boitier (identifiant de sa famille, ex. les programmes horaires) dans l'onglet de laquelle le panneau
+   *  s'affiche, sous la liste et par appareil, au lieu du reglage de l'appareil. Absente : reglage de l'appareil. */
+  list?: string;
   applies(box: ModuleBox, device: ModuleDevice): boolean;
   load(ctx: PanelCtx<{ device: ModuleDevice }>): Promise<Record<string, SettingValue>>;
   save(ctx: PanelCtx<{ device: ModuleDevice }>, values: Readonly<Record<string, SettingValue>>): Promise<ModuleResult>;
@@ -159,6 +162,8 @@ export type DevicePanelDecl = { id: string; label: LocalizedText; option?: strin
  *  latitude et la longitude quand l'utilisateur demande « utiliser ma position actuelle » (le navigateur
  *  demande son accord ; rien n'est enregistre avant « Enregistrer »). */
 export type BoxPanelDecl = { id: string; label: LocalizedText; hint?: LocalizedText; option?: string; fields: readonly SettingField[];
+  /** Liste du boitier dans l'onglet de laquelle le panneau s'affiche, sous la liste, au lieu de l'onglet Gerer. */
+  list?: string;
   geo?: { lat: string; lon: string };
   applies(box: ModuleBox): boolean;
   load(ctx: PanelCtx<object>): Promise<Record<string, SettingValue>>;

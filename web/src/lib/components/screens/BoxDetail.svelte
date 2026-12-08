@@ -87,6 +87,13 @@
   // ancre de l'onglet d'une liste : prefixee par un signe qu'aucun identifiant de type ne porte, pour ne
   // jamais tomber sur un onglet fixe ni sur celui d'un groupe d'appareils
   const listTab = (id: string): string => `liste:${id}`;
+  // un panneau de module range sous une liste (declaree `list`) va dans son onglet, si le boitier la gere ; sinon,
+  // a sa place ordinaire (reglage de l'appareil, onglet Gerer). null : place ordinaire.
+  const usable = $derived(new Set((b.lists ?? []).filter((l) => !l.missing).map((l) => l.id)));
+  const placeOf = (p: PanelData): string | null => (p.list !== null && usable.has(p.list) ? p.list : null);
+  const boxPanelsIn = (list: string | null): PanelData[] => boxModules.filter((p) => placeOf(p) === list);
+  const devicePanelsIn = (list: string | null): DeviceModules =>
+    Object.fromEntries(Object.entries(modules).map(([slug, m]) => [slug, { panels: m.panels.filter((p) => placeOf(p) === list), badges: m.badges }]));
   let tab = $state<string>(TAB.cfg);
   // appareils que la famille range sur la page du boitier : un onglet par groupe (ex. Telecommandes),
   // dans l'ordre ou ils apparaissent
@@ -145,6 +152,13 @@
       </div>
     {:else}
       <BoxListEditor list={l} boxId={b.id} online={b.online} {lang} />
+      <!-- les modules qui travaillent sur cette liste (ex. Soleil et meteo sur les horaires) : le boitier, puis chaque appareil -->
+      {#each boxPanelsIn(l.id) as p (`${p.plugin}/${p.id}`)}
+        <div class="panel box-module" data-list-module={p.id}><ModulePanel panel={p} scope={PANEL_SCOPE.box} boxId={b.id} {lang} /></div>
+      {/each}
+      {#if Object.values(devicePanelsIn(l.id)).some((m) => m.panels.length > 0)}
+        <div class="list-devices" data-list-devices={l.id}><DeviceList {appareils} modules={devicePanelsIn(l.id)} panelsOnly {lang} /></div>
+      {/if}
     {/if}
   </div>
 {/each}
@@ -176,7 +190,7 @@
 <!-- les reglages de chaque appareil (le pilotage reste sur les cartes) -->
 <div class="subpanel" data-panel={TAB.devices} hidden={tab !== TAB.devices}>
   <p class="note group-hint">{s.tabDevicesHint}</p>
-  <DeviceList {appareils} {modules} {lang} />
+  <DeviceList {appareils} modules={devicePanelsIn(null)} {lang} />
 </div>
 
 <div class="subpanel" data-panel={TAB.cfg} hidden={tab !== TAB.cfg}>
@@ -223,7 +237,7 @@
 </div>
 
 <div class="subpanel" data-panel={TAB.manage} hidden={tab !== TAB.manage}>
-  {#each boxModules as p (`${p.plugin}/${p.id}`)}
+  {#each boxPanelsIn(null) as p (`${p.plugin}/${p.id}`)}
     <div class="panel box-module"><ModulePanel panel={p} scope={PANEL_SCOPE.box} boxId={b.id} {lang} /></div>
   {/each}
   <form class="panel" id="renameForm" data-boitier={b.id} style="margin-bottom:.8rem" onsubmit={rename}>
@@ -250,5 +264,7 @@
 <style>
   .group-hint { margin: 0 0 .8rem; max-width: 65ch; }
   .box-module { margin-bottom: .8rem; }
+  .box-module[data-list-module] { margin-top: .8rem; }
+  .list-devices { margin-top: .8rem; }
   .box-module :global(.mod-panel) { border-top: 0; padding-top: 0; }
 </style>

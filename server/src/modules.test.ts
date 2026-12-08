@@ -191,6 +191,12 @@ test("ecrans : declarations verifiees, valeurs saisies verifiees contre les cham
   assert.throws(() => surfaces.asDevicePanel({ ...panel, fields: [{ kind: "secret", key: "k", label: T("K") }] }, "mod-x"), /non permise/);
   assert.throws(() => surfaces.asDevicePanel({ ...panel, save: undefined }, "mod-x"), /save/);
   assert.throws(() => surfaces.asBoxPanel({ ...panel, geo: { lat: "seuil", lon: "on" } }, "mod-x"), /geo/);
+  // liste d'accueil : un identifiant de liste de famille, gardee telle quelle ; tout autre valeur est refusee
+  assert.equal(surfaces.asDevicePanel({ ...panel, list: "horaires" }, "mod-x").list, "horaires");
+  assert.equal(surfaces.asBoxPanel({ ...panel, list: "horaires" }, "mod-x").list, "horaires");
+  assert.equal(surfaces.asDevicePanel(panel, "mod-x").list, undefined);
+  assert.throws(() => surfaces.asDevicePanel({ ...panel, list: "a b" }, "mod-x"), /liste invalide/);
+  assert.throws(() => surfaces.asBoxPanel({ ...panel, list: 3 }, "mod-x"), /liste invalide/);
   const d = surfaces.asDevicePanel(panel, "mod-x");
   assert.deepEqual(surfaces.checkPanelValues(d.fields, { on: true, seuil: 25, vent: "ouvrir" }), { values: { on: true, seuil: 25, vent: "ouvrir" } });
   assert.ok("error" in surfaces.checkPanelValues(d.fields, { seuil: 41 }));
