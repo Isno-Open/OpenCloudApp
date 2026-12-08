@@ -197,6 +197,12 @@ test("ecrans : declarations verifiees, valeurs saisies verifiees contre les cham
   assert.equal(surfaces.asDevicePanel(panel, "mod-x").list, undefined);
   assert.throws(() => surfaces.asDevicePanel({ ...panel, list: "a b" }, "mod-x"), /liste invalide/);
   assert.throws(() => surfaces.asBoxPanel({ ...panel, list: 3 }, "mod-x"), /liste invalide/);
+  // onglet de boitier d'une page : le nom de son parametre, garde tel quel ; tout autre valeur est refusee
+  const page = { id: "suivi", label: T("Suivi"), icon: { glyph: "S" }, view: async () => [] };
+  assert.deepEqual(surfaces.asPageDecl({ ...page, boxTab: { param: "boitier" } }, "mod-x").boxTab, { param: "boitier" });
+  assert.equal(surfaces.asPageDecl(page, "mod-x").boxTab, undefined);
+  assert.throws(() => surfaces.asPageDecl({ ...page, boxTab: { param: "a b" } }, "mod-x"), /onglet de boitier invalide/);
+  assert.throws(() => surfaces.asPageDecl({ ...page, boxTab: "boitier" }, "mod-x"), /onglet de boitier invalide/);
   const d = surfaces.asDevicePanel(panel, "mod-x");
   assert.deepEqual(surfaces.checkPanelValues(d.fields, { on: true, seuil: 25, vent: "ouvrir" }), { values: { on: true, seuil: 25, vent: "ouvrir" } });
   assert.ok("error" in surfaces.checkPanelValues(d.fields, { seuil: 41 }));

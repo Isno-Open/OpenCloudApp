@@ -16,15 +16,18 @@
   import DeviceList from '#lib/components/devices/DeviceList.svelte';
   import BoxListEditor from '#lib/components/lists/BoxListEditor.svelte';
   import ModulePanel from '#lib/components/modules/ModulePanel.svelte';
-  import { PANEL_SCOPE, type PanelData } from '#lib/module-view.ts';
+  import { PANEL_SCOPE, type PanelData, type ModulePageData } from '#lib/module-view.ts';
+  import ModuleBlocks from '#lib/components/modules/ModuleBlocks.svelte';
   import type { DeviceModules } from '#lib/types.ts';
   import { relativeTime } from '#lib/time.ts';
   import { invalidateAll } from '$app/navigation';
 
   /** modules : les panneaux de modules de chaque appareil (par identifiant sur le boitier) ; boxModules : ceux du
    *  boitier, dans l'onglet Gerer */
-  interface Props { boitier: Boitier; appareils: readonly Appareil[]; modules: DeviceModules; boxModules: readonly PanelData[]; lang: Lang; now: number; }
-  const { boitier: b, appareils, modules, boxModules, lang, now }: Props = $props();
+  interface Props { boitier: Boitier; appareils: readonly Appareil[]; modules: DeviceModules; boxModules: readonly PanelData[];
+    /** pages de modules propres au boitier : un onglet chacune, avant Gerer */
+    modulePages: readonly ModulePageData[]; lang: Lang; now: number; }
+  const { boitier: b, appareils, modules, boxModules, modulePages, lang, now }: Props = $props();
   const s = $derived(t(lang));
   // action du boitier entier (mise a jour, retour a la version precedente) : confirmation dans la page
   // (pas de confirm() du navigateur), puis commande au relais, que la famille traduit
@@ -87,6 +90,8 @@
   // ancre de l'onglet d'une liste : prefixee par un signe qu'aucun identifiant de type ne porte, pour ne
   // jamais tomber sur un onglet fixe ni sur celui d'un groupe d'appareils
   const listTab = (id: string): string => `liste:${id}`;
+  // ancre de l'onglet d'une page de module : meme principe, son propre signe
+  const pageTab = (p: ModulePageData): string => `module:${p.plugin}:${p.id}`;
   // un panneau de module range sous une liste (declaree `list`) va dans son onglet, si le boitier la gere ; sinon,
   // a sa place ordinaire (reglage de l'appareil, onglet Gerer). null : place ordinaire.
   const usable = $derived(new Set((b.lists ?? []).filter((l) => !l.missing).map((l) => l.id)));
@@ -133,7 +138,16 @@
 </script>
 
 <SubTabs label={s.tabConfig} bind:current={tab} items={[{ id: TAB.cfg, label: s.tabConfig }, { id: TAB.devices, label: s.tabDevices }, ...groups.map((g) => ({ id: g.id, label: g.label })),
-  ...(b.lists ?? []).map((l) => ({ id: listTab(l.id), label: l.label[lang] })), { id: TAB.manage, label: s.tabManage }]} />
+  ...(b.lists ?? []).map((l) => ({ id: listTab(l.id), label: l.label[lang] })), ...modulePages.map((p) => ({ id: pageTab(p), label: p.label })),
+  { id: TAB.manage, label: s.tabManage }]} />
+
+<!-- les pages de modules propres au boitier (ex. Suivi), dessinees par les blocs partages -->
+{#each modulePages as p (pageTab(p))}
+  <div class="subpanel" data-panel={pageTab(p)} hidden={tab !== pageTab(p)}>
+    {#if p.lead}<p class="note group-hint">{p.lead}</p>{/if}
+    <ModuleBlocks blocks={p.blocks} {lang} page={{ plugin: p.plugin, id: p.id }} />
+  </div>
+{/each}
 
 <!-- les listes que le boitier garde (programmes horaires...), dessinees depuis le schema de sa famille -->
 {#each b.lists ?? [] as l (l.id)}

@@ -141,6 +141,9 @@ export type ModuleResult = { ok: boolean; message?: string };
 /** Une page du module, dans la navigation de tous les comptes qui y ont droit (`option`). `view` rend ses blocs ;
  *  `query` : les parametres de l'adresse (filtres). `act` : un bouton d'alerte touche (`action` = son id). */
 export type ModulePageDecl = { id: string; label: LocalizedText; icon: Icon; lead?: LocalizedText; option?: string;
+  /** Page propre a un boitier : elle quitte le menu du haut et devient un onglet de la page de chaque boitier ;
+   *  `view` recoit alors l'identifiant du boitier dans `query[param]`. Absente : page du menu. */
+  boxTab?: { param: string };
   view(ctx: ModuleContext & { query: Readonly<Record<string, string>> }): Promise<readonly Block[]>;
   act?(ctx: ModuleContext, action: string): Promise<ModuleResult> };
 

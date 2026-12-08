@@ -13,6 +13,11 @@ export const PLUGIN_STATE = {
 } as const;
 export type PluginState = (typeof PLUGIN_STATE)[keyof typeof PLUGIN_STATE];
 
+/** Les deux groupes de la page Plugins : ce qui sert (coeur et actifs), puis ce qu'on peut ajouter. */
+export const PLUGIN_GROUP = { active: 'active', available: 'available' } as const;
+export type PluginGroup = (typeof PLUGIN_GROUP)[keyof typeof PLUGIN_GROUP];
+export const groupOf = (state: PluginState): PluginGroup => (state === PLUGIN_STATE.available ? PLUGIN_GROUP.available : PLUGIN_GROUP.active);
+
 /** Ce qu'une carte demande au panneau (qui appelle l'API ; le portail redemarre). */
 export const PLUGIN_ACTION = { enable: 'enable', disable: 'disable', install: 'install', useTheme: 'use-theme' } as const;
 export type PluginAction = (typeof PLUGIN_ACTION)[keyof typeof PLUGIN_ACTION];

@@ -103,6 +103,12 @@ const asList = (v: unknown, at: string): { list?: string } => {
   if (typeof v !== "string" || !NAME_RE.test(v)) throw new Error(`${at} : liste invalide`);
   return { list: v };
 };
+/** Onglet de boitier d'une page : le nom du parametre qui porte le boitier (NAME_RE des familles), ou rien. */
+const asBoxTab = (v: unknown, at: string): { boxTab?: { param: string } } => {
+  if (v === undefined) return {};
+  if (!isObj(v) || typeof v.param !== "string" || !NAME_RE.test(v.param)) throw new Error(`${at} : onglet de boitier invalide`);
+  return { boxTab: { param: v.param } };
+};
 const asId = (v: unknown, at: string): string => {
   if (typeof v !== "string" || !SURFACE_ID_RE.test(v)) throw new Error(`${at} : identifiant invalide`);
   return v;
@@ -117,7 +123,7 @@ export function asPageDecl(v: unknown, plugin: string): ModulePageDecl {
   if (!isText(v.label) || !icon) throw new Error(`${at}/${id} : libelle fr et en, et icone, requis`);
   const view = v.view, act = v.act;
   if (!isFn(view) || (act !== undefined && !isFn(act))) throw new Error(`${at}/${id} : view() requise, act() facultative`);
-  return { id, label: v.label, icon, ...(isText(v.lead) ? { lead: v.lead } : {}), ...asOption(v.option, `${at}/${id}`),
+  return { id, label: v.label, icon, ...(isText(v.lead) ? { lead: v.lead } : {}), ...asOption(v.option, `${at}/${id}`), ...asBoxTab(v.boxTab, `${at}/${id}`),
     view: (ctx) => Promise.resolve(view.call(v, ctx)).then((b) => asBlocks(b, `${plugin}/${id}`)),
     ...(act ? { act: (ctx, action) => Promise.resolve(act.call(v, ctx, action)).then(asResult) } : {}) };
 }

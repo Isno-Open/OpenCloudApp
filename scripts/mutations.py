@@ -45,6 +45,10 @@ MUTATIONS = [
     # le compte des evenements : le magasin se branche a son demarrage ; le registre ne l'importe pas
     ("server/src/store.ts", "  setBoxOwnerResolver(deviceAccount);\n", ""),
     ("server/src/box-events.ts", "import type { BoxEvent } from \"./module-contract.js\";", "import type { BoxEvent } from \"./module-contract.js\";\nimport type { Device } from \"./store.js\";\nexport type { Device };"),
+    # onglet de boitier d'une page de module (2026-12-08 : le Suivi quitte le menu du haut)
+    ("server/src/module-surfaces.ts", "...asOption(v.option, `${at}/${id}`), ...asBoxTab(v.boxTab, `${at}/${id}`),", "...asOption(v.option, `${at}/${id}`),"),
+    ("server/src/module-surfaces.ts", "  if (!isObj(v) || typeof v.param !== \"string\" || !NAME_RE.test(v.param)) throw new Error(`${at} : onglet de boitier invalide`);",
+     "  if (!isObj(v) || typeof v.param !== \"string\") throw new Error(`${at} : onglet de boitier invalide`);"),
 ]
 
 def tests_pass() -> bool:

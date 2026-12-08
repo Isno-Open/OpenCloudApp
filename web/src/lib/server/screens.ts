@@ -20,7 +20,7 @@ import type { AdminHardware } from '#lib/users-view.ts';
 import { getAccountInfo, listBoitiers, listAppareils, getBoitier, adminBoxes, adminBoxDetails } from '#lib/server/cloud-data.ts';
 import type { FleetSummary } from '#lib/users-view.ts';
 import { listCatalogPlugins } from '#lib/server/supervisor.ts';
-import { devicePanels, boxPanels, accountModules, modulePageData } from '#lib/server/modules.ts';
+import { devicePanels, boxPanels, boxPages, accountModules, modulePageData } from '#lib/server/modules.ts';
 import { accountFromLink } from '#lib/server/password.ts';
 import { boot } from '#lib/server/boot.ts';
 import { googleHomeReady } from '#lib/server/google-oauth.ts';
@@ -266,8 +266,8 @@ export async function boxScreen(lang: Lang, request: Request, id: string) {
   // ses appareils : ceux que sa famille range sur la page du boitier y ont leurs onglets
   const appareils = await withGooglePinState(acc, (await listAppareils(acc)).filter((a) => a.boitierId === id));
   // les panneaux des modules : sous chaque appareil concerne, et sur le boitier (onglet Gerer)
-  const [modules, boxModules] = await Promise.all([devicePanels(acc, lang, id), boxPanels(acc, lang, id)]);
-  return { boitier: b, appareils, modules, boxModules, now: Date.now() };
+  const [modules, boxModules, modulePages] = await Promise.all([devicePanels(acc, lang, id), boxPanels(acc, lang, id), boxPages(acc, lang, id)]);
+  return { boitier: b, appareils, modules, boxModules, modulePages, now: Date.now() };
 }
 
 /** Page d'un module (plugin) : ses blocs, si le compte y a droit. Page inconnue : retour a l'accueil. */

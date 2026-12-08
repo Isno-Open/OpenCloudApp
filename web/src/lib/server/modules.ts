@@ -24,6 +24,7 @@ export async function moduleNav(account: string, lang: Lang): Promise<NavItem[]>
   await plugins();
   const out: NavItem[] = [];
   for (const p of modulePages()) {
+    if (p.boxTab) continue;   // page propre a un boitier : un onglet de sa page, pas le menu du haut
     if (!(await granted(account, p.option))) continue;
     const href = moduleHref(p.plugin, p.id, lang);
     out.push({ href, label: p.label[lang].toLowerCase(), prefix: null, icon: NAV_ICON.module, pluginIcon: p.icon });
@@ -44,6 +45,21 @@ export async function modulePageData(account: string, lang: Lang, plugin: string
   return { plugin, id, label: p.label[lang], lead: p.lead ? p.lead[lang] : null, icon: p.icon, withOption: p.option !== undefined, included: ok, blocks };
 }
 
+
+/** Pages de modules propres a un boitier du compte (`boxTab`) : un onglet de sa page chacune, celles auxquelles
+ *  le compte a droit. */
+export async function boxPages(account: string, lang: Lang, boxId: string): Promise<ModulePageData[]> {
+  await plugins();
+  if (!(await findDevice(boxId, account))) return [];
+  const out: ModulePageData[] = [];
+  for (const p of modulePages()) {
+    if (!p.boxTab || !(await granted(account, p.option))) continue;
+    let blocks: Block[] = [];
+    try { blocks = [...await p.view({ account, lang, query: { [p.boxTab.param]: boxId } })]; } catch (e) { log(`${p.plugin}/${p.id}`, e); }
+    out.push({ plugin: p.plugin, id: p.id, label: p.label[lang], lead: p.lead ? p.lead[lang] : null, icon: p.icon, withOption: p.option !== undefined, included: true, blocks });
+  }
+  return out;
+}
 
 /** Panneaux des appareils d'un boitier du compte, par identifiant d'appareil sur le boitier, et le mot court
  *  que chaque panneau pose sur la ligne de l'appareil. */
