@@ -50,12 +50,8 @@ MUTATIONS = [
     ("server/src/module-surfaces.ts", "  if (!isObj(v) || typeof v.param !== \"string\" || !NAME_RE.test(v.param)) throw new Error(`${at} : onglet de boitier invalide`);",
      "  if (!isObj(v) || typeof v.param !== \"string\") throw new Error(`${at} : onglet de boitier invalide`);"),
     # page d'un panneau de module (2026-12-08 : Soleil et meteo au menu du haut, tous boitiers ensemble)
-    ("server/src/module-surfaces.ts", "fields, ...asOption(v.option, where), ...asList(v.list, where), ...asTab(v.tab, where),", "fields, ...asOption(v.option, where), ...asList(v.list, where),"),
-    ("server/src/module-surfaces.ts", "...asTab(v.tab, where), ...(geo", "...(geo"),
-    ("server/src/module-surfaces.ts", "!str(v.title, SURFACE_LIMIT.short) || !isSky(v.sky) ||", "!str(v.title, SURFACE_LIMIT.short) ||"),
-    ("server/src/module-surfaces.ts", "  if (!isObj(v) || typeof v.id !== \"string\" || !NAME_RE.test(v.id) || !isText(v.label)) throw new Error(`${at} : onglet invalide`);",
-     "  if (!isObj(v) || typeof v.id !== \"string\" || !isText(v.label)) throw new Error(`${at} : onglet invalide`);"),
-    ("server/src/module-surfaces.ts", "  if (!icon) throw new Error(`${at} : icone d'onglet invalide`);", "  if (!icon) return { tab: { id: v.id, label: v.label, icon: { glyph: \"?\" } } };"),
+    ("server/src/module-surfaces.ts", "const isSky = (v: unknown): v is Sky => SKIES.includes(v);", "const isSky = (v: unknown): v is Sky => v !== undefined;"),
+    ("server/src/module-surfaces.ts", "...(v.aside === true ? { aside: true } : {}), ", ""),
 ]
 
 def tests_pass() -> bool:

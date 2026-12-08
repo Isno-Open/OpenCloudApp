@@ -154,7 +154,8 @@ h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -.015em; margin: 0; }
 .empty { color: var(--text-muted); font-size: .9rem; padding: 2rem 0; text-align: center; }
 
 /* ===== accueil : appareils groupes ===== */
-.appareil-group { margin-top: 1.6rem; }
+/* un boitier, ou une carte d'informations a cote : un bloc encadre, la limite entre eux est nette */
+.appareil-group { margin-top: 1.2rem; padding: .9rem 1rem 1rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
 .appareil-group:first-of-type { margin-top: .4rem; }
 .grp-head { display: flex; align-items: center; gap: .55rem; padding-bottom: .55rem; margin-bottom: .9rem; border-bottom: 1px solid var(--border); }
 .grp-head .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); flex: none; }

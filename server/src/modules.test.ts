@@ -203,14 +203,10 @@ test("ecrans : declarations verifiees, valeurs saisies verifiees contre les cham
   assert.equal(surfaces.asPageDecl(page, "mod-x").boxTab, undefined);
   assert.throws(() => surfaces.asPageDecl({ ...page, boxTab: { param: "a b" } }, "mod-x"), /onglet de boitier invalide/);
   assert.throws(() => surfaces.asPageDecl({ ...page, boxTab: "boitier" }, "mod-x"), /onglet de boitier invalide/);
-  // page d'un panneau (`tab`) : identifiant, libelle, icone ; tout autre valeur est refusee
-  const tab = { id: "soleil", label: T("Soleil"), icon: { glyph: "S" } };
-  assert.deepEqual(surfaces.asBoxPanel({ ...panel, tab }, "mod-x").tab, tab);
-  assert.deepEqual(surfaces.asDevicePanel({ ...panel, tab }, "mod-x").tab, tab);
-  assert.throws(() => surfaces.asDevicePanel({ ...panel, tab: { id: "soleil", label: T("Soleil") } }, "mod-x"), /icone d'onglet invalide/, "sans icone, aucune entree : refuse");
-  assert.throws(() => surfaces.asDevicePanel({ ...panel, tab: { ...tab, id: "a b" } }, "mod-x"), / : onglet invalide/);
-  assert.throws(() => surfaces.asBoxPanel({ ...panel, tab: { id: "soleil", icon: tab.icon } }, "mod-x"), / : onglet invalide/);
-  assert.throws(() => surfaces.asBoxPanel({ ...panel, tab: { ...tab, icon: { glyph: "" } } }, "mod-x"), /icone d'onglet invalide/);
+  // colonne d'informations (`aside`) : gardee seulement a vrai, sur un panneau de boitier
+  assert.equal(surfaces.asBoxPanel({ ...panel, aside: true }, "mod-x").aside, true);
+  assert.equal(surfaces.asBoxPanel({ ...panel, aside: "oui" }, "mod-x").aside, undefined);
+  assert.equal(surfaces.asBoxPanel(panel, "mod-x").aside, undefined);
   const d = surfaces.asDevicePanel(panel, "mod-x");
   assert.deepEqual(surfaces.checkPanelValues(d.fields, { on: true, seuil: 25, vent: "ouvrir" }), { values: { on: true, seuil: 25, vent: "ouvrir" } });
   assert.ok("error" in surfaces.checkPanelValues(d.fields, { seuil: 41 }));

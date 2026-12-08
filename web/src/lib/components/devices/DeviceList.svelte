@@ -10,9 +10,9 @@
 
   /** modules : les panneaux de modules par appareil (sous son edition) et leurs mots courts (sur sa ligne) */
   /** panelsOnly : seulement les appareils qui ont un panneau, et seulement leurs panneaux (onglet d'une liste) ;
-   *  cards : une carte par appareil, deux par ligne, reglages ouverts (page d'un module) */
-  interface Props { appareils: readonly Appareil[]; modules?: DeviceModules; panelsOnly?: boolean; cards?: boolean; lang: Lang; }
-  const { appareils, modules = {}, panelsOnly = false, cards = false, lang }: Props = $props();
+   */
+  interface Props { appareils: readonly Appareil[]; modules?: DeviceModules; panelsOnly?: boolean; lang: Lang; }
+  const { appareils, modules = {}, panelsOnly = false, lang }: Props = $props();
   const s = $derived(t(lang));
   // declaree AVANT `known` : le rendu serveur evalue `$derived` tout de suite
   /** Les panneaux d'un appareil : seulement une propriete PROPRE (un identifiant « constructor » n'herite de rien). */
@@ -21,21 +21,20 @@
   let open = $state<string | null>(null);
 </script>
 
-<div class={['dev-list', { cards }]}>
+<div class="dev-list">
   {#each known as a (a.id)}
     <div class="dev-block">
-      <div class={['dev-row', { open: cards || open === a.id }]} data-row={a.slug}>
+      <div class={['dev-row', { open: open === a.id }]} data-row={a.slug}>
         <span class="dev-ico"><IconMark icon={a.kind.icon} label={a.kind.label[lang]} /></span>
         <div class="dev-text">
-          <span class="dev-name"><b>{a.name}</b><span class="pill">{a.kind.label[lang]}</span>{#each of(a.slug)?.badges ?? [] as badge, i (i)}<span class="pill badge">{badge}</span>{/each}</span>
+          <span class="dev-name"><b>{a.name}</b><span class="pill">{a.kind.label[lang]}</span></span>
+          {#each of(a.slug)?.badges ?? [] as note, i (i)}<span class="dev-detail" data-note>{note}</span>{/each}
           {#if !a.online}<span class="dev-detail">{s.offline}</span>{/if}
         </div>
-        {#if !cards}
           <button type="button" class={['btn', 'sm', { primary: open === a.id }]} aria-expanded={open === a.id} data-edit-toggle
             onclick={() => { open = open === a.id ? null : a.id; }}>{open === a.id ? s.editClose : s.editOpen}</button>
-        {/if}
       </div>
-      {#if cards || open === a.id}<DeviceEdit appareil={a} siblings={appareils} panels={of(a.slug)?.panels ?? []} {panelsOnly} {lang} />{/if}
+      {#if open === a.id}<DeviceEdit appareil={a} siblings={appareils} panels={of(a.slug)?.panels ?? []} {panelsOnly} {lang} />{/if}
     </div>
   {:else}
     <p class="note">{s.noDeviceToSet}</p>
@@ -50,7 +49,4 @@
   .dev-text { display: grid; gap: 2px; min-width: 0; }
   .dev-name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .dev-detail { font-size: .8rem; color: var(--text-muted); }
-  .badge { color: var(--warn); }
-  /* cartes : deux par ligne, une seule sur un ecran etroit ; chaque carte a la hauteur de son contenu */
-  .dev-list.cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr)); gap: 1rem; align-items: start; }
 </style>

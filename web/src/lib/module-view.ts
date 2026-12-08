@@ -14,7 +14,8 @@ export type PanelData = { plugin: string; id: string; label: string; hint: strin
   /** Liste du boitier dans l'onglet de laquelle le panneau s'affiche (null : sa place ordinaire). */
   list: string | null;
   /** Onglet propre au module, deja traduit (null : aucun ; prime sur `list`). */
-  tab: { id: string; label: string } | null };
+  /** colonne d'informations de la page Appareils (panneau de boitier) */
+  aside: boolean };
 
 /** Ce qu'une page de module montre. */
 export type ModulePageData = { plugin: string; id: string; label: string; lead: string | null; icon: Icon; withOption: boolean; included: boolean; blocks: Block[] };

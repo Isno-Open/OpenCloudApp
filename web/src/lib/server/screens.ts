@@ -20,7 +20,7 @@ import type { AdminHardware } from '#lib/users-view.ts';
 import { getAccountInfo, listBoitiers, listAppareils, getBoitier, adminBoxes, adminBoxDetails } from '#lib/server/cloud-data.ts';
 import type { FleetSummary } from '#lib/users-view.ts';
 import { listCatalogPlugins } from '#lib/server/supervisor.ts';
-import { devicePanels, boxPanels, boxPages, accountModules, modulePageData } from '#lib/server/modules.ts';
+import { devicePanels, boxPanels, boxPages, accountModules, modulePageData, asidePanels, deviceNotes } from '#lib/server/modules.ts';
 import { accountFromLink } from '#lib/server/password.ts';
 import { boot } from '#lib/server/boot.ts';
 import { googleHomeReady } from '#lib/server/google-oauth.ts';
@@ -55,8 +55,8 @@ export async function devicesScreen(lang: Lang, request: Request, cookies: Cooki
   // un code scanne avant la connexion attend : on reprend la liaison
   const pending = cookies.get(LINK_COOKIE);
   if (pending) redirect(302, `${ROUTES.lier[lang]}?code=${encodeURIComponent(pending)}`);
-  const [account, boitiers, all] = await Promise.all([getAccountInfo(acc), listBoitiers(acc), listAppareils(acc)]);
-  return { account, boitiers, appareils: await withGooglePinState(acc, all), now: Date.now() };
+  const [account, boitiers, all, asides, notes] = await Promise.all([getAccountInfo(acc), listBoitiers(acc), listAppareils(acc), asidePanels(acc, lang), deviceNotes(acc, lang)]);
+  return { account, boitiers, appareils: await withGooglePinState(acc, all), asides, notes, now: Date.now() };
 }
 
 export async function addScreen(lang: Lang, request: Request) {
@@ -292,22 +292,3 @@ export function setupScreen() {
   };
 }
 
-/** Page du menu d'un onglet de module : ses panneaux, pour chaque boitier du compte ou ils s'appliquent (le
- *  panneau du boitier, puis ceux des appareils). Onglet inconnu ou sans panneau : retour aux appareils. */
-export async function moduleTabScreen(lang: Lang, request: Request, tab: string) {
-  const acc = await requireAccount(request, lang);
-  const all = await withGooglePinState(acc, await listAppareils(acc));
-  const boxes = [];
-  let label: string | null = null;
-  for (const b of await listBoitiers(acc)) {
-    const [modules, boxModules] = await Promise.all([devicePanels(acc, lang, b.id), boxPanels(acc, lang, b.id)]);
-    const inTab = (p: { tab: { id: string; label: string } | null }): boolean => p.tab?.id === tab;
-    const mine = boxModules.filter(inTab);
-    const devices = Object.fromEntries(Object.entries(modules).map(([slug, m]) => [slug, { panels: m.panels.filter(inTab), badges: m.badges }]));
-    if (mine.length === 0 && Object.values(devices).every((m) => m.panels.length === 0)) continue;
-    label ??= mine[0]?.tab?.label ?? Object.values(devices).flatMap((m) => m.panels)[0]?.tab?.label ?? null;
-    boxes.push({ boitier: { id: b.id, name: b.name }, appareils: all.filter((a) => a.boitierId === b.id), modules: devices, boxModules: mine });
-  }
-  if (!label) redirect(302, ROUTES.appareils[lang]);
-  return { tab, label, boxes, now: Date.now() };
-}

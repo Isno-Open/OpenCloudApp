@@ -12,8 +12,9 @@
   import KeyValue from '#lib/components/ui/KeyValue.svelte';
   import IconMark from '#lib/components/ui/IconMark.svelte';
 
-  interface Props { appareil: KnownAppareil; boitierName: string; lang: Lang; grouped?: boolean; grip?: Snippet; }
-  const { appareil: a, boitierName, lang, grouped = false, grip }: Props = $props();
+  /** `notes` : l'etat que les modules posent sur l'appareil (ex. « suit le soleil · ferme a 17:09 ») */
+  interface Props { appareil: KnownAppareil; boitierName: string; lang: Lang; grouped?: boolean; grip?: Snippet; notes?: readonly string[]; }
+  const { appareil: a, boitierName, lang, grouped = false, grip, notes = [] }: Props = $props();
   const s = $derived(t(lang));
   const SENDING_MS = 400;   // retour visuel du bouton presse
 
@@ -94,6 +95,7 @@
       <div class={['ctl-reading', { alert: alerting(c) }]}><KeyValue label={c.label[lang]} value={reading(c)} /></div>
     {/if}
   {/each}
+  {#each notes as n, i (i)}<p class="dev-note" data-note>{n}</p>{/each}
 </DeviceFrame>
 
 <style>
@@ -105,4 +107,5 @@
   .ctl-toggle, .ctl-setpoint { display: flex; gap: 0.5rem; align-items: center; }
   .ctl-setpoint input { width: 5rem; }
   .ctl-reading.alert { color: var(--danger); }
+  .dev-note { margin: 0; font-size: .78rem; color: var(--text-muted); }
 </style>

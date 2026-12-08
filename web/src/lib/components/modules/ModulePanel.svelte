@@ -48,6 +48,9 @@
   }
 </script>
 
+<!-- « ma position » se pose sur la ligne d'Enregistrer, a gauche (ecran de reglages partage) -->
+{#snippet geoAction()}<button type="button" class="btn" data-geo onclick={locate}>{m.geoUse}</button>{/snippet}
+
 <section class="mod-panel" data-module-panel={`${p.plugin}/${p.id}`}>
   <div class="mod-head">
     <h4>{p.label}</h4>
@@ -60,9 +63,9 @@
       {#if p.fields.length}
         <div class="mod-form">
           {#key formKey}
-            <SettingsForm fields={p.fields} {values} {lang} onSave={save} idPrefix={`mod-${p.plugin}-${p.id}-${boxId}-${slug}`} />
+            <SettingsForm fields={p.fields} {values} {lang} onSave={save} idPrefix={`mod-${p.plugin}-${p.id}-${boxId}-${slug}`}
+              actions={p.geo ? geoAction : undefined} />
           {/key}
-          {#if p.geo}<button type="button" class="btn sm" data-geo onclick={locate}>{m.geoUse}</button>{/if}
           {#if message}<p class="note" role="status">{message}</p>{/if}
         </div>
       {/if}
