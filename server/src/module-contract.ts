@@ -152,10 +152,18 @@ export type ModulePageDecl = { id: string; label: LocalizedText; icon: Icon; lea
  *  court sur la ligne de l'appareil (ex. « soleil »), ou null. Les valeurs recues par `save` sont deja
  *  verifiees contre `fields` (types, bornes, options). */
 type PanelCtx<Extra> = ModuleContext & { box: ModuleBox } & Extra;
+/** Onglet propre a un module sur la page du boitier : les panneaux (du boitier et des appareils) qui declarent le
+ *  meme `id` s'y retrouvent ensemble, le panneau du boitier d'abord. */
+export type ModuleTab = { id: string; label: LocalizedText;
+  /** Avec une icone, l'onglet a aussi son entree dans le menu du haut : elle ouvre cet onglet sur le boitier du
+   *  compte (s'il y en a plusieurs, la liste des boitiers). */
+  icon?: Icon };
 export type DevicePanelDecl = { id: string; label: LocalizedText; option?: string; fields: readonly SettingField[];
   /** Liste du boitier (identifiant de sa famille, ex. les programmes horaires) dans l'onglet de laquelle le panneau
    *  s'affiche, sous la liste et par appareil, au lieu du reglage de l'appareil. Absente : reglage de l'appareil. */
   list?: string;
+  /** Onglet propre au module (prime sur `list`). */
+  tab?: ModuleTab;
   applies(box: ModuleBox, device: ModuleDevice): boolean;
   load(ctx: PanelCtx<{ device: ModuleDevice }>): Promise<Record<string, SettingValue>>;
   save(ctx: PanelCtx<{ device: ModuleDevice }>, values: Readonly<Record<string, SettingValue>>): Promise<ModuleResult>;
@@ -167,6 +175,8 @@ export type DevicePanelDecl = { id: string; label: LocalizedText; option?: strin
 export type BoxPanelDecl = { id: string; label: LocalizedText; hint?: LocalizedText; option?: string; fields: readonly SettingField[];
   /** Liste du boitier dans l'onglet de laquelle le panneau s'affiche, sous la liste, au lieu de l'onglet Gerer. */
   list?: string;
+  /** Onglet propre au module (prime sur `list`). */
+  tab?: ModuleTab;
   geo?: { lat: string; lon: string };
   applies(box: ModuleBox): boolean;
   load(ctx: PanelCtx<object>): Promise<Record<string, SettingValue>>;

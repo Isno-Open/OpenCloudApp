@@ -95,7 +95,10 @@
   // un panneau de module range sous une liste (declaree `list`) va dans son onglet, si le boitier la gere ; sinon,
   // a sa place ordinaire (reglage de l'appareil, onglet Gerer). null : place ordinaire.
   const usable = $derived(new Set((b.lists ?? []).filter((l) => !l.missing).map((l) => l.id)));
-  const placeOf = (p: PanelData): string | null => (p.list !== null && usable.has(p.list) ? p.list : null);
+  // un panneau qui a sa page (`tab`) n'est pas sur la page du boitier : sa place est la page du menu du haut,
+  // qui regroupe ses panneaux de tous les boitiers ; le signe `page:` ne correspond a aucun endroit d'ici
+  const placeOf = (p: PanelData): string | null =>
+    p.tab !== null ? `page:${p.tab.id}` : p.list !== null && usable.has(p.list) ? p.list : null;
   const boxPanelsIn = (list: string | null): PanelData[] => boxModules.filter((p) => placeOf(p) === list);
   const devicePanelsIn = (list: string | null): DeviceModules =>
     Object.fromEntries(Object.entries(modules).map(([slug, m]) => [slug, { panels: m.panels.filter((p) => placeOf(p) === list), badges: m.badges }]));

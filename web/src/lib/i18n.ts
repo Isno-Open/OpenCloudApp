@@ -400,6 +400,8 @@ export const appareilHref = (id: string, lang: Lang): string => (lang === LANG.e
 /** Page d'un module (plugin) : /module/<plugin>/<page>, /en/module/... */
 export const moduleHref = (plugin: string, page: string, lang: Lang): string =>
   `${lang === LANG.en ? '/en' : ''}/module/${encodeURIComponent(plugin)}/${encodeURIComponent(page)}`;
+/** Page du menu d'un onglet de module (`tab` avec icone) : /reglage/<onglet>, /en/setting/<onglet>. */
+export const moduleTabHref = (tab: string, lang: Lang): string => `${lang === LANG.en ? '/en/setting' : '/reglage'}/${encodeURIComponent(tab)}`;
 /** Fiche d'un compte pour l'operateur (l'identifiant est un e-mail : encode). */
 export const userHref = (id: string, lang: Lang): string => `${ROUTES.utilisateurs[lang]}/${encodeURIComponent(id)}`;
 
