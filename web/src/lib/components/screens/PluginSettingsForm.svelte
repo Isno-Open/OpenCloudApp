@@ -7,7 +7,7 @@
   import Field from '#lib/components/ui/Field.svelte';
   import { onMount } from 'svelte';
   import { invalidateAll } from '$app/navigation';
-  import { SETTING_KIND, TEXT_FORMAT, IMAGE_TYPES, IMAGE_MAX_CHARS, ICON_MIN_PX, type SettingField, type SettingValue } from '@opencloudapp/core/plugin-contract.js';
+  import { SETTING_KIND, TEXT_FORMAT, IMAGE_TYPES, IMAGE_MAX_CHARS, ICON_MIN_PX, fieldShown, type SettingField, type SettingValue } from '@opencloudapp/core/plugin-contract.js';
   import { t, type Lang } from '#lib/i18n.ts';
   import { postJson, ignoreBody, field, type Parse } from '#lib/api.ts';
 
@@ -24,8 +24,9 @@
   let copied = $state<Record<string, boolean>>({});
   const id = (f: SettingField): string => `pf-${f.key}`;
 
-  // un champ « sous » une case n'est actif que si la case est cochee
-  const blocked = (f: SettingField): boolean => !!f.under && form[f.under] !== true;
+  // un champ « sous » une case ne se montre que si la case est cochee (fieldShown, la regle de tous les
+  // formulaires) ; cache, il garde sa valeur
+  const blocked = (f: SettingField): boolean => !fieldShown(f, form);
 
   async function save(e: SubmitEvent): Promise<void> {
     e.preventDefault();
@@ -122,6 +123,7 @@
 
 <form class="panel plugin-form" id="pluginForm" data-plugin={pluginId} onsubmit={save}>
   {#each fields as f (f.key)}
+    {#if fieldShown(f, form)}
     <div class={['pf', { under: !!f.under }]} data-under={f.under}>
       {#if f.kind === SETTING_KIND.toggle}
         <label class="check"><input type="checkbox" id={id(f)} data-key={f.key} data-kind={f.kind} disabled={blocked(f)}
@@ -165,6 +167,7 @@
       {/if}
       {#if f.kind === SETTING_KIND.toggle && f.hint}<span class="hint">{f.hint[lang]}</span>{/if}
     </div>
+    {/if}
   {/each}
   <div class="row end" style="margin-top:.6rem">
     <SaveMessage state={status} id="pluginMsg" text={status === SAVE.ok ? s.savedMsg : status === SAVE.err ? s.saveError : ''} />

@@ -332,8 +332,10 @@ input[type="checkbox"]:disabled { opacity: .45; cursor: not-allowed; }
 /* ecran Plugins : une carte par plugin, en grille ; les actions collees en bas de chaque carte */
 .plugin-section + .plugin-section { margin-top: 1.4rem; }
 .plugin-section-hint { margin: -.3rem 0 .7rem; }
-.plugin-section h2 { font-size: .78rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); margin: 0 0 .7rem; display: flex; align-items: center; gap: .5rem; }
-.plugin-section h2 .count { font-family: var(--font-mono); font-size: .7rem; color: var(--text-faint); border: 1px solid var(--border); border-radius: 999px; padding: 0 .45rem; letter-spacing: 0; }
+.plugin-group + .plugin-group { margin-top: 2.2rem; padding-top: 1.4rem; border-top: 1px solid var(--border); }
+.plugin-group > h2 { font-size: 1.05rem; font-weight: 700; margin: 0 0 1rem; display: flex; align-items: center; gap: .5rem; }
+.plugin-section h3 { font-size: .78rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); margin: 0 0 .7rem; display: flex; align-items: center; gap: .5rem; }
+.plugin-group > h2 .count, .plugin-section h3 .count { font-family: var(--font-mono); font-size: .7rem; color: var(--text-faint); border: 1px solid var(--border); border-radius: 999px; padding: 0 .45rem; letter-spacing: 0; }
 .plugin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: .8rem; }
 .plugin-card { display: flex; flex-direction: column; gap: .55rem; min-width: 0; padding: .95rem 1rem .8rem; background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius); transition: border-color .14s; }
 .plugin-card:hover { border-color: var(--accent-line); }

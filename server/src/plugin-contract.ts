@@ -6,7 +6,7 @@
 // (voir plugins/example/Dockerfile). Le reste du contrat (plugin-types.ts) n'est importe qu'en type.
 import type { PluginSettings as HostPluginSettings, LocalizedText, Icon } from "@isno-open/plugin-host/contract";
 export {
-  SETTING_KIND, TEXT_FORMAT, IMAGE_MAX_CHARS, IMAGE_TYPES, ICON_MIN_PX,
+  SETTING_KIND, TEXT_FORMAT, IMAGE_MAX_CHARS, IMAGE_TYPES, ICON_MIN_PX, fieldShown,
   type LocalizedText, type Icon, type SettingKind, type TextFormat, type SettingField, type SettingValue,
 } from "@isno-open/plugin-host/contract";
 

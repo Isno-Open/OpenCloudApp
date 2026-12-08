@@ -1,6 +1,7 @@
 <script lang="ts">
-  // Ecran operateur : plugins, en cartes. Actifs d'abord (reglages par l'ecrou, retrait, mise a jour),
-  // puis ceux qu'on peut ajouter (integres et catalogues), enfin les sources du catalogue. Rendu d'abord par le serveur (memes donnees, meme balisage), puis
+  // Ecran operateur : plugins, en cartes. Deux groupes : ceux en service (reglages par l'ecrou, retrait, mise a
+  // jour), puis ceux qu'on peut ajouter (integres et catalogues), chacun range par categorie ; les sources du
+  // catalogue a part. Rendu d'abord par le serveur (memes donnees, meme balisage), puis
   // anime ici. Activer, retirer, installer ou mettre a jour redemarre le portail.
   import SubTabs from '#lib/components/ui/SubTabs.svelte';
   import PluginCard from '#lib/components/plugins/PluginCard.svelte';
@@ -8,7 +9,7 @@
   import ErrorText from '#lib/components/ui/ErrorText.svelte';
   import { t, type Lang } from '#lib/i18n.ts';
   import { postJson, getJson, ignoreBody, field, reloadAfterRestart, type Parse } from '#lib/api.ts';
-  import { PLUGIN_STATE, PLUGIN_ACTION, type PluginCardData, type PluginAction, type SourceRow } from '#lib/plugins-view.ts';
+  import { PLUGIN_GROUP, groupOf, PLUGIN_ACTION, type PluginCardData, type PluginAction, type SourceRow } from '#lib/plugins-view.ts';
   import { PLUGIN_CATEGORY, EXCLUSIVE_CATEGORIES, type PluginCategory } from '@opencloudapp/core/plugin-contract.js';
 
   interface Props {
@@ -18,10 +19,11 @@
     catalogError: string | null;
   }
   const { lang, cards, sources, catalogError }: Props = $props();
-  // une section par categorie, dans un ordre fixe ; actifs d'abord dans chacune ; categorie vide : pas de section
+  // deux groupes (en service, a ajouter), puis une section par categorie dans un ordre fixe ; vide : pas de section
   const ORDER: readonly PluginCategory[] = [PLUGIN_CATEGORY.login, PLUGIN_CATEGORY.appearance, PLUGIN_CATEGORY.devices, PLUGIN_CATEGORY.app, PLUGIN_CATEGORY.other];
-  const rank = (c: PluginCardData): number => (c.state === PLUGIN_STATE.available ? 1 : 0);
-  const sections = $derived(ORDER.map((cat) => ({ cat, cards: cards.filter((c) => c.category === cat).sort((a, b) => rank(a) - rank(b)) })).filter((x) => x.cards.length > 0));
+  const groups = $derived([PLUGIN_GROUP.active, PLUGIN_GROUP.available].map((g) => ({ g,
+    sections: ORDER.map((cat) => ({ cat, cards: cards.filter((c) => groupOf(c.state) === g && c.category === cat) })).filter((x) => x.cards.length > 0) }))
+    .filter((x) => x.sections.length > 0));
   const s = $derived(t(lang));
 
   const INSTALL_POLL_MS = 700;
@@ -104,15 +106,20 @@
 
 <div hidden={tab !== TAB.plugins} data-panel={TAB.plugins}>
 {#if catalogError !== null}<p class="formerr">{s.pluginsCatalogDown} ({catalogError})</p>{/if}
-{#each sections as sec (sec.cat)}
-  <section class="plugin-section" data-category={sec.cat}>
-    <h2>{s.pluginCategory[sec.cat]} <span class="count">{sec.cards.length}</span></h2>
-    {#if EXCLUSIVE_CATEGORIES.includes(sec.cat)}<p class="hint plugin-section-hint">{s.pluginCategoryExclusive}</p>{/if}
-    {#if sec.cat === PLUGIN_CATEGORY.appearance}<p class="hint plugin-section-hint">{s.pluginCategoryAppearance}</p>{/if}
-    <div class="plugin-grid">
-      {#each sec.cards as c (c.id)}<PluginCard {lang} card={c} {busy} progress={progress[c.id]} {onaction} />{/each}
-    </div>
-  </section>
+{#each groups as grp (grp.g)}
+  <div class="plugin-group" data-group={grp.g}>
+  <h2>{s.pluginGroup[grp.g]} <span class="count">{grp.sections.reduce((n, x) => n + x.cards.length, 0)}</span></h2>
+  {#each grp.sections as sec (sec.cat)}
+    <section class="plugin-section" data-category={sec.cat}>
+      <h3>{s.pluginCategory[sec.cat]} <span class="count">{sec.cards.length}</span></h3>
+      {#if EXCLUSIVE_CATEGORIES.includes(sec.cat)}<p class="hint plugin-section-hint">{s.pluginCategoryExclusive}</p>{/if}
+      {#if sec.cat === PLUGIN_CATEGORY.appearance}<p class="hint plugin-section-hint">{s.pluginCategoryAppearance}</p>{/if}
+      <div class="plugin-grid">
+        {#each sec.cards as c (c.id)}<PluginCard {lang} card={c} {busy} progress={progress[c.id]} {onaction} />{/each}
+      </div>
+    </section>
+  {/each}
+  </div>
 {/each}
 <ErrorText error={error} id="pluginsErr" />
 <p class="savemsg" id="pluginsMsg">{message}</p>

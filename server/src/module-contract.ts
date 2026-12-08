@@ -141,6 +141,9 @@ export type ModuleResult = { ok: boolean; message?: string };
 /** Une page du module, dans la navigation de tous les comptes qui y ont droit (`option`). `view` rend ses blocs ;
  *  `query` : les parametres de l'adresse (filtres). `act` : un bouton d'alerte touche (`action` = son id). */
 export type ModulePageDecl = { id: string; label: LocalizedText; icon: Icon; lead?: LocalizedText; option?: string;
+  /** Page propre a un boitier : elle quitte le menu du haut et devient un onglet de la page de chaque boitier ;
+   *  `view` recoit alors l'identifiant du boitier dans `query[param]`. Absente : page du menu. */
+  boxTab?: { param: string };
   view(ctx: ModuleContext & { query: Readonly<Record<string, string>> }): Promise<readonly Block[]>;
   act?(ctx: ModuleContext, action: string): Promise<ModuleResult> };
 
@@ -149,10 +152,17 @@ export type ModulePageDecl = { id: string; label: LocalizedText; icon: Icon; lea
  *  court sur la ligne de l'appareil (ex. « soleil »), ou null. Les valeurs recues par `save` sont deja
  *  verifiees contre `fields` (types, bornes, options). */
 type PanelCtx<Extra> = ModuleContext & { box: ModuleBox } & Extra;
+/** Page propre a un module, dans le menu du haut (/reglage/<id>) : les panneaux (de boitier et d'appareil) qui
+ *  declarent le meme `id` quittent la page du boitier et s'y retrouvent, de tous les boitiers du compte. */
+export type ModuleTab = { id: string; label: LocalizedText;
+  /** L'icone de son entree dans le menu du haut (obligatoire : sans entree, ses panneaux seraient introuvables). */
+  icon: Icon };
 export type DevicePanelDecl = { id: string; label: LocalizedText; option?: string; fields: readonly SettingField[];
   /** Liste du boitier (identifiant de sa famille, ex. les programmes horaires) dans l'onglet de laquelle le panneau
    *  s'affiche, sous la liste et par appareil, au lieu du reglage de l'appareil. Absente : reglage de l'appareil. */
   list?: string;
+  /** Onglet propre au module (prime sur `list`). */
+  tab?: ModuleTab;
   applies(box: ModuleBox, device: ModuleDevice): boolean;
   load(ctx: PanelCtx<{ device: ModuleDevice }>): Promise<Record<string, SettingValue>>;
   save(ctx: PanelCtx<{ device: ModuleDevice }>, values: Readonly<Record<string, SettingValue>>): Promise<ModuleResult>;
@@ -164,6 +174,8 @@ export type DevicePanelDecl = { id: string; label: LocalizedText; option?: strin
 export type BoxPanelDecl = { id: string; label: LocalizedText; hint?: LocalizedText; option?: string; fields: readonly SettingField[];
   /** Liste du boitier dans l'onglet de laquelle le panneau s'affiche, sous la liste, au lieu de l'onglet Gerer. */
   list?: string;
+  /** Onglet propre au module (prime sur `list`). */
+  tab?: ModuleTab;
   geo?: { lat: string; lon: string };
   applies(box: ModuleBox): boolean;
   load(ctx: PanelCtx<object>): Promise<Record<string, SettingValue>>;

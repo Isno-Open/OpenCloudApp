@@ -5,7 +5,7 @@ import { SETTING_KIND, TEXT_FORMAT, type LocalizedText, type SettingField, type 
 import { asIcon } from "./icons.js";
 import { OPTION_ID_RE } from "./options.js";
 import { NAME_RE } from "./device-families.js";
-import { BLOCK, TONE, ALERT_LEVEL, DAY_MINUTES, type Block, type BoxPanelDecl, type DevicePanelDecl, type ModulePageDecl } from "./module-contract.js";
+import { BLOCK, TONE, ALERT_LEVEL, DAY_MINUTES, type Block, type BoxPanelDecl, type DevicePanelDecl, type ModulePageDecl, type ModuleTab } from "./module-contract.js";
 
 /** Identifiant d'une page ou d'un panneau dans son plugin (il apparait dans les adresses). */
 export const SURFACE_ID_RE = /^[a-z0-9][a-z0-9-]{0,40}$/;
@@ -98,10 +98,25 @@ const asOption = (v: unknown, at: string): { option?: string } => {
 /** Liste du boitier ou ranger un panneau : un identifiant de liste (NAME_RE des familles), ou rien. Le portail ne
  *  la verifie pas contre la famille ici (elle peut arriver apres le module) : une liste que le boitier n'a pas
  *  laisse le panneau a sa place ordinaire. */
+/** Page propre d'un panneau : un identifiant (NAME_RE des familles), un libelle fr et en, une icone ; ou rien. */
+const asTab = (v: unknown, at: string): { tab?: ModuleTab } => {
+  if (v === undefined) return {};
+  if (!isObj(v) || typeof v.id !== "string" || !NAME_RE.test(v.id) || !isText(v.label)) throw new Error(`${at} : onglet invalide`);
+  // l'icone est obligatoire : c'est l'entree du menu du haut, sans laquelle les panneaux seraient introuvables
+  const icon = asIcon(v.icon);
+  if (!icon) throw new Error(`${at} : icone d'onglet invalide`);
+  return { tab: { id: v.id, label: v.label, icon } };
+};
 const asList = (v: unknown, at: string): { list?: string } => {
   if (v === undefined) return {};
   if (typeof v !== "string" || !NAME_RE.test(v)) throw new Error(`${at} : liste invalide`);
   return { list: v };
+};
+/** Onglet de boitier d'une page : le nom du parametre qui porte le boitier (NAME_RE des familles), ou rien. */
+const asBoxTab = (v: unknown, at: string): { boxTab?: { param: string } } => {
+  if (v === undefined) return {};
+  if (!isObj(v) || typeof v.param !== "string" || !NAME_RE.test(v.param)) throw new Error(`${at} : onglet de boitier invalide`);
+  return { boxTab: { param: v.param } };
 };
 const asId = (v: unknown, at: string): string => {
   if (typeof v !== "string" || !SURFACE_ID_RE.test(v)) throw new Error(`${at} : identifiant invalide`);
@@ -117,7 +132,7 @@ export function asPageDecl(v: unknown, plugin: string): ModulePageDecl {
   if (!isText(v.label) || !icon) throw new Error(`${at}/${id} : libelle fr et en, et icone, requis`);
   const view = v.view, act = v.act;
   if (!isFn(view) || (act !== undefined && !isFn(act))) throw new Error(`${at}/${id} : view() requise, act() facultative`);
-  return { id, label: v.label, icon, ...(isText(v.lead) ? { lead: v.lead } : {}), ...asOption(v.option, `${at}/${id}`),
+  return { id, label: v.label, icon, ...(isText(v.lead) ? { lead: v.lead } : {}), ...asOption(v.option, `${at}/${id}`), ...asBoxTab(v.boxTab, `${at}/${id}`),
     view: (ctx) => Promise.resolve(view.call(v, ctx)).then((b) => asBlocks(b, `${plugin}/${id}`)),
     ...(act ? { act: (ctx, action) => Promise.resolve(act.call(v, ctx, action)).then(asResult) } : {}) };
 }
@@ -132,7 +147,7 @@ export function asDevicePanel(v: unknown, plugin: string): DevicePanelDecl {
   const { applies, load, save, view, badge } = v;
   if (!isFn(applies) || !isFn(load) || !isFn(save) || (view !== undefined && !isFn(view)) || (badge !== undefined && !isFn(badge)))
     throw new Error(`${where} : applies(), load() et save() requises, view() et badge() facultatives`);
-  return { id, label: v.label, fields, ...asOption(v.option, where), ...asList(v.list, where),
+  return { id, label: v.label, fields, ...asOption(v.option, where), ...asList(v.list, where), ...asTab(v.tab, where),
     applies: (box, device) => applies.call(v, box, device) === true,
     load: (ctx) => Promise.resolve(load.call(v, ctx)).then((r) => asLoaded(fields, r)),
     save: (ctx, values) => Promise.resolve(save.call(v, ctx, values)).then(asResult),
@@ -157,7 +172,7 @@ export function asBoxPanel(v: unknown, plugin: string): BoxPanelDecl {
   const { applies, load, save, view } = v;
   if (!isFn(applies) || !isFn(load) || !isFn(save) || (view !== undefined && !isFn(view)))
     throw new Error(`${where} : applies(), load() et save() requises, view() facultative`);
-  return { id, label: v.label, fields, ...(isText(v.hint) ? { hint: v.hint } : {}), ...asOption(v.option, where), ...asList(v.list, where), ...(geo ? { geo } : {}),
+  return { id, label: v.label, fields, ...(isText(v.hint) ? { hint: v.hint } : {}), ...asOption(v.option, where), ...asList(v.list, where), ...asTab(v.tab, where), ...(geo ? { geo } : {}),
     applies: (box) => applies.call(v, box) === true,
     load: (ctx) => Promise.resolve(load.call(v, ctx)).then((r) => asLoaded(fields, r)),
     save: (ctx, values) => Promise.resolve(save.call(v, ctx, values)).then(asResult),

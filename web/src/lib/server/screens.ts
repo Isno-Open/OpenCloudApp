@@ -20,7 +20,7 @@ import type { AdminHardware } from '#lib/users-view.ts';
 import { getAccountInfo, listBoitiers, listAppareils, getBoitier, adminBoxes, adminBoxDetails } from '#lib/server/cloud-data.ts';
 import type { FleetSummary } from '#lib/users-view.ts';
 import { listCatalogPlugins } from '#lib/server/supervisor.ts';
-import { devicePanels, boxPanels, accountModules, modulePageData } from '#lib/server/modules.ts';
+import { devicePanels, boxPanels, boxPages, accountModules, modulePageData } from '#lib/server/modules.ts';
 import { accountFromLink } from '#lib/server/password.ts';
 import { boot } from '#lib/server/boot.ts';
 import { googleHomeReady } from '#lib/server/google-oauth.ts';
@@ -259,15 +259,15 @@ export async function forgotScreen(lang: Lang): Promise<PasswordScreen> {
   return { mode: PASSWORD_MODE.forgot, token: '', valid: true, minLength: localAccountsSettings().passwordMinLength };
 }
 
-export async function boxScreen(lang: Lang, request: Request, id: string) {
+export async function boxScreen(lang: Lang, request: Request, id: string, query: URLSearchParams = new URLSearchParams()) {
   const acc = await requireAccount(request, lang);
   const b = await getBoitier(id, acc);
   if (!b) redirect(302, ROUTES.appareils[lang]);
   // ses appareils : ceux que sa famille range sur la page du boitier y ont leurs onglets
   const appareils = await withGooglePinState(acc, (await listAppareils(acc)).filter((a) => a.boitierId === id));
   // les panneaux des modules : sous chaque appareil concerne, et sur le boitier (onglet Gerer)
-  const [modules, boxModules] = await Promise.all([devicePanels(acc, lang, id), boxPanels(acc, lang, id)]);
-  return { boitier: b, appareils, modules, boxModules, now: Date.now() };
+  const [modules, boxModules, modulePages] = await Promise.all([devicePanels(acc, lang, id), boxPanels(acc, lang, id), boxPages(acc, lang, id, query)]);
+  return { boitier: b, appareils, modules, boxModules, modulePages, now: Date.now() };
 }
 
 /** Page d'un module (plugin) : ses blocs, si le compte y a droit. Page inconnue : retour a l'accueil. */
@@ -290,4 +290,24 @@ export function setupScreen() {
     remaining: setupWindowRemaining(), windowMin: Math.round(SETUP_WINDOW_S / 60), kinds: DB_KIND, checkLabels,
     userAdminLabel: s.setupUserAdmin, userAdminHint: s.setupUserAdminHint, loginUrl: `${ROUTES.connexion[LANG.fr]}?local=1`,
   };
+}
+
+/** Page du menu d'un onglet de module : ses panneaux, pour chaque boitier du compte ou ils s'appliquent (le
+ *  panneau du boitier, puis ceux des appareils). Onglet inconnu ou sans panneau : retour aux appareils. */
+export async function moduleTabScreen(lang: Lang, request: Request, tab: string) {
+  const acc = await requireAccount(request, lang);
+  const all = await withGooglePinState(acc, await listAppareils(acc));
+  const boxes = [];
+  let label: string | null = null;
+  for (const b of await listBoitiers(acc)) {
+    const [modules, boxModules] = await Promise.all([devicePanels(acc, lang, b.id), boxPanels(acc, lang, b.id)]);
+    const inTab = (p: { tab: { id: string; label: string } | null }): boolean => p.tab?.id === tab;
+    const mine = boxModules.filter(inTab);
+    const devices = Object.fromEntries(Object.entries(modules).map(([slug, m]) => [slug, { panels: m.panels.filter(inTab), badges: m.badges }]));
+    if (mine.length === 0 && Object.values(devices).every((m) => m.panels.length === 0)) continue;
+    label ??= mine[0]?.tab?.label ?? Object.values(devices).flatMap((m) => m.panels)[0]?.tab?.label ?? null;
+    boxes.push({ boitier: { id: b.id, name: b.name }, appareils: all.filter((a) => a.boitierId === b.id), modules: devices, boxModules: mine });
+  }
+  if (!label) redirect(302, ROUTES.appareils[lang]);
+  return { tab, label, boxes, now: Date.now() };
 }
