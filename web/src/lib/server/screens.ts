@@ -259,14 +259,14 @@ export async function forgotScreen(lang: Lang): Promise<PasswordScreen> {
   return { mode: PASSWORD_MODE.forgot, token: '', valid: true, minLength: localAccountsSettings().passwordMinLength };
 }
 
-export async function boxScreen(lang: Lang, request: Request, id: string) {
+export async function boxScreen(lang: Lang, request: Request, id: string, query: URLSearchParams = new URLSearchParams()) {
   const acc = await requireAccount(request, lang);
   const b = await getBoitier(id, acc);
   if (!b) redirect(302, ROUTES.appareils[lang]);
   // ses appareils : ceux que sa famille range sur la page du boitier y ont leurs onglets
   const appareils = await withGooglePinState(acc, (await listAppareils(acc)).filter((a) => a.boitierId === id));
   // les panneaux des modules : sous chaque appareil concerne, et sur le boitier (onglet Gerer)
-  const [modules, boxModules, modulePages] = await Promise.all([devicePanels(acc, lang, id), boxPanels(acc, lang, id), boxPages(acc, lang, id)]);
+  const [modules, boxModules, modulePages] = await Promise.all([devicePanels(acc, lang, id), boxPanels(acc, lang, id), boxPages(acc, lang, id, query)]);
   return { boitier: b, appareils, modules, boxModules, modulePages, now: Date.now() };
 }
 
