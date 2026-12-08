@@ -5,7 +5,7 @@ import { SETTING_KIND, TEXT_FORMAT, type LocalizedText, type SettingField, type 
 import { asIcon } from "./icons.js";
 import { OPTION_ID_RE } from "./options.js";
 import { NAME_RE } from "./device-families.js";
-import { BLOCK, TONE, ALERT_LEVEL, DAY_MINUTES, type Block, type BoxPanelDecl, type DevicePanelDecl, type ModulePageDecl, type ModuleTab } from "./module-contract.js";
+import { BLOCK, TONE, ALERT_LEVEL, DAY_MINUTES, SKY, type Sky, type Block, type BoxPanelDecl, type DevicePanelDecl, type ModulePageDecl, type ModuleTab } from "./module-contract.js";
 
 /** Identifiant d'une page ou d'un panneau dans son plugin (il apparait dans les adresses). */
 export const SURFACE_ID_RE = /^[a-z0-9][a-z0-9-]{0,40}$/;
@@ -198,6 +198,8 @@ const str = (v: unknown, max: number = SURFACE_LIMIT.text): v is string => typeo
 const minute = (v: unknown): v is number => isNum(v) && v >= 0 && v <= DAY_MINUTES;
 const TONES: readonly unknown[] = Object.values(TONE);
 const LEVELS: readonly unknown[] = Object.values(ALERT_LEVEL);
+const SKIES: readonly unknown[] = Object.values(SKY);
+const isSky = (v: unknown): v is Sky => SKIES.includes(v);
 const PARAM_RE = /^[a-z][a-z0-9-]{0,20}$/;
 
 /** Un bloc, verifie, ou null (il est alors ecarte et journalise). */
@@ -254,6 +256,13 @@ function asBlock(v: unknown): Block | null {
       });
       if (ok.length !== groups.length || count > SURFACE_LIMIT.rows) return null;
       return { kind: BLOCK.history, title: v.title, columns: cols, groups: ok, ...(typeof v.empty === "string" ? { empty: v.empty } : {}), ...(typeof v.note === "string" ? { note: v.note } : {}) };
+    }
+    case BLOCK.now: {
+      if (!str(v.title, SURFACE_LIMIT.short) || !isSky(v.sky) || !str(v.value, SURFACE_LIMIT.short) || !str(v.caption, SURFACE_LIMIT.short)) return null;
+      const rows = Array.isArray(v.rows) && v.rows.length <= SURFACE_LIMIT.rows ? v.rows : null;
+      if (!rows) return null;
+      const ok = rows.flatMap((r) => (isObj(r) && str(r.label, SURFACE_LIMIT.short) && str(r.value, SURFACE_LIMIT.short) ? [{ label: r.label, value: r.value }] : []));
+      return ok.length === rows.length ? { kind: BLOCK.now, title: v.title, sky: v.sky, value: v.value, caption: v.caption, rows: ok } : null;
     }
     case BLOCK.filters: {
       const items = Array.isArray(v.items) && v.items.length <= SURFACE_LIMIT.filters ? v.items : null;

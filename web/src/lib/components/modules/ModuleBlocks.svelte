@@ -2,7 +2,7 @@
   // Les blocs d'affichage d'un module (module-contract.ts, BLOCK), deja verifies par le coeur. Un dessin par
   // nature de bloc, le meme pour tous les modules : seul le contenu varie. Les boutons d'une alerte appellent
   // l'action du module (page `page`), puis la page se relit.
-  import { BLOCK, TONE, ALERT_LEVEL, DAY_MINUTES, type Block } from '@opencloudapp/core/module-contract.js';
+  import { BLOCK, TONE, ALERT_LEVEL, DAY_MINUTES, SKY, type Block, type Sky } from '@opencloudapp/core/module-contract.js';
   import { postJson, field } from '#lib/api.ts';
   import { MODULE_TEXT } from '#lib/module-text.ts';
   import type { Lang } from '#lib/i18n.ts';
@@ -15,6 +15,12 @@
   const pct = (minute: number): string => `${((minute / DAY_MINUTES) * 100).toFixed(2)}%`;
   /** Reperes de la bande : 0 h, 6 h, 12 h, 18 h, 24 h. */
   const TICKS = [0, 6, 12, 18, 24] as const;
+  /** Pictogramme de chaque etat du ciel : un soleil, un soleil voile, un nuage (traits sur une grille de 24). */
+  const SKY_ICON = {
+    [SKY.clear]: { sun: true, cloud: false },
+    [SKY.partly]: { sun: true, cloud: true },
+    [SKY.cloudy]: { sun: false, cloud: true },
+  } satisfies Record<Sky, { sun: boolean; cloud: boolean }>;
 
   let busy = $state<string | null>(null);
   let message = $state('');
@@ -99,6 +105,21 @@
         </div>
       {:else if b.empty}<p class="note">{b.empty}</p>{/if}
       {#if b.note}<p class="note hist-note">{b.note}</p>{/if}
+    {:else if b.kind === BLOCK.now}
+      <div class="now">
+        <svg class={['sky', b.sky]} viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          {#if SKY_ICON[b.sky].sun}
+            <g class="sun-ico" transform={SKY_ICON[b.sky].cloud ? 'translate(-3 -3) scale(.85)' : ''}><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"></path></g>
+          {/if}
+          {#if SKY_ICON[b.sky].cloud}<path class="cloud-ico" d="M7.5 19h9.5a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.6-1.2A4 4 0 0 0 7.5 19z"></path>{/if}
+        </svg>
+        <div class="now-main">
+          <span class="now-title">{b.title}</span>
+          <span class="now-value">{b.value}</span>
+          <span class="now-caption">{b.caption}</span>
+        </div>
+        <dl class="now-rows">{#each b.rows as r, j (j)}<div><dt>{r.label}</dt><dd>{r.value}</dd></div>{/each}</dl>
+      </div>
     {:else if b.kind === BLOCK.filters}
       <div class="filters">
         {#each b.items as x (x.value)}
@@ -150,4 +171,18 @@
   .res::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
   .res.ko { color: var(--danger); }
   .res.ev { color: var(--text-muted); }
+  /* la tuile de l'instant : pictogramme, valeur en grand, details en colonne a droite */
+  .now { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: .6rem 1.2rem; padding: .9rem 1rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-elev); }
+  .sky { width: 3.4rem; height: 3.4rem; }
+  .sky .sun-ico { stroke: var(--warn); }
+  .sky .cloud-ico { stroke: var(--text-soft); fill: var(--bg-elev); }
+  .now-main { display: grid; gap: .1rem; }
+  .now-title { font-size: .78rem; font-weight: 650; color: var(--text-muted); }
+  .now-value { font-size: 2rem; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; }
+  .now-caption { font-size: .74rem; color: var(--text-faint); }
+  .now-rows { display: grid; gap: .3rem; margin: 0; justify-self: end; }
+  .now-rows div { display: grid; grid-template-columns: auto auto; gap: .8rem; justify-content: end; font-size: .84rem; }
+  .now-rows dt { color: var(--text-muted); }
+  .now-rows dd { margin: 0; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+  @media (max-width: 34rem) { .now { grid-template-columns: auto 1fr; } .now-rows { grid-column: 1 / -1; justify-self: stretch; } }
 </style>

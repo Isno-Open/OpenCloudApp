@@ -17,7 +17,7 @@ process.env.HARNESS_MODULE = pluginFile;
 
 const { CONTROL, FACT, FAMILY_CONTRACT, LIST_FIELD } = await import("./family-contract.js");
 const { registerDeviceFamily, clearDeviceFamilies, applyMessage, LIST_SEND } = await import("./device-families.js");
-const { BOX_EVENT, COMMAND_ORIGIN, MODULE_COMMAND, MODULE_LIST_NOT_OWNED, BLOCK, TONE, ALERT_LEVEL } = await import("./module-contract.js");
+const { BOX_EVENT, COMMAND_ORIGIN, MODULE_COMMAND, MODULE_LIST_NOT_OWNED, BLOCK, TONE, ALERT_LEVEL, SKY } = await import("./module-contract.js");
 const { onBoxEvent, clearBoxEventListeners, setBoxOwnerResolver } = await import("./box-events.js");
 const { sendCommandFor, sendListFor } = await import("./account-actions.js");
 const { pluginData } = await import("./plugin-data.js");
@@ -238,9 +238,11 @@ test("ecrans : chaque bloc verifie, un bloc mal forme ecarte seul", () => {
       groups: [{ title: "Aujourd'hui", rows: [{ time: "12:04", cells: ["Portail", "Ouvrir", "Application"], result: { text: "transmis", tone: TONE.ok } }] }] },
     { kind: BLOCK.history, title: "faux", columns: ["Heure", "Résultat"], groups: [{ title: "x", rows: [{ time: "1", cells: ["en trop"], result: { text: "x", tone: TONE.ok } }] }] },
     { kind: BLOCK.filters, param: "box", items: [{ value: "", label: "Tous" }], current: "" },
+    { kind: BLOCK.now, title: "Maintenant", sky: SKY.partly, value: "6 °C", caption: "prévision de 17:00", rows: [{ label: "Vent", value: "8 km/h" }] },
+    { kind: BLOCK.now, title: "faux", sky: "orage", value: "6 °C", caption: "", rows: [] },
     { kind: "html", html: "<script>" },
   ], "essai");
-  assert.deepEqual(ok.map((b) => b.kind), [BLOCK.note, BLOCK.day, BLOCK.alerts, BLOCK.history, BLOCK.filters]);
+  assert.deepEqual(ok.map((b) => b.kind), [BLOCK.note, BLOCK.day, BLOCK.alerts, BLOCK.history, BLOCK.filters, BLOCK.now]);
 });
 
 test("api d'un plugin charge : chaque point d'accroche y est branche, au nom du plugin", async () => {

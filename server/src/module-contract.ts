@@ -109,8 +109,13 @@ export const BLOCK = {
   history: "history",
   /** filtres en puces : chacun est un lien qui pose `param` dans l'adresse de la page */
   filters: "filters",
+  /** l'instant present en tuile : un pictogramme du ciel, une valeur en grand, quelques paires libelle, valeur */
+  now: "now",
 } as const;
 export type BlockKind = (typeof BLOCK)[keyof typeof BLOCK];
+/** Etat du ciel d'une tuile `now` : le portail en dessine le pictogramme. */
+export const SKY = { clear: "clear", partly: "partly", cloudy: "cloudy" } as const;
+export type Sky = (typeof SKY)[keyof typeof SKY];
 /** Teinte d'un resultat d'historique : fait, rate, simple information. */
 export const TONE = { ok: "ok", ko: "ko", neutral: "neutral" } as const;
 export type Tone = (typeof TONE)[keyof typeof TONE];
@@ -131,7 +136,8 @@ export type Block =
   | { kind: typeof BLOCK.day; title: string; tag?: string; band?: { from: number; to: number }; marks: readonly number[]; rows: readonly DayRow[]; note?: string }
   | { kind: typeof BLOCK.alerts; title: string; empty?: string; items: readonly AlertItem[] }
   | { kind: typeof BLOCK.history; title: string; columns: readonly string[]; groups: readonly { title: string; rows: readonly HistoryRow[] }[]; empty?: string; note?: string }
-  | { kind: typeof BLOCK.filters; param: string; items: readonly { value: string; label: string }[]; current: string };
+  | { kind: typeof BLOCK.filters; param: string; items: readonly { value: string; label: string }[]; current: string }
+  | { kind: typeof BLOCK.now; title: string; sky: Sky; value: string; caption: string; rows: readonly { label: string; value: string }[] };
 
 /** Ce qu'un module recoit a chaque appel d'un ecran : le compte connecte et la langue de la page. */
 export type ModuleContext = { account: string; lang: keyof LocalizedText };

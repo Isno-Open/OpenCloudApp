@@ -51,7 +51,6 @@
 <section class="mod-panel" data-module-panel={`${p.plugin}/${p.id}`}>
   <div class="mod-head">
     <h4>{p.label}</h4>
-    {#if p.withOption && p.included}<span class="pill inc">{m.included}</span>{/if}
   </div>
   {#if p.hint}<p class="note">{p.hint}</p>{/if}
   {#if !p.included}
@@ -76,7 +75,6 @@
   .mod-panel { display: grid; gap: .8rem; padding-top: .9rem; border-top: 1px solid var(--border-soft); }
   .mod-head { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
   .mod-head h4 { margin: 0; font-size: .95rem; font-weight: 650; }
-  .inc { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, var(--border)); }
   .mod-panel .note { margin: 0; }
   .mod-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; }
   .mod-form { display: grid; gap: .6rem; align-content: start; justify-items: start; }

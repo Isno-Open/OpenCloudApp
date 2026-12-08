@@ -14,7 +14,6 @@
 <CloudLayout title={p.label} lang={data.lang} altUrl={moduleHref(p.plugin, p.id, otherLang(data.lang))} shell={data.shell}>
   <div class="page-head">
     <h1>{p.label}</h1>
-    {#if p.withOption && p.included}<span class="pill inc">{m.included}</span>{/if}
   </div>
   {#if p.lead}<p class="lead">{p.lead}</p>{/if}
   {#if p.included}
@@ -25,5 +24,4 @@
 </CloudLayout>
 
 <style>
-  .inc { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, var(--border)); }
 </style>

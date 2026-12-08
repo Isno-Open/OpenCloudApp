@@ -20,12 +20,14 @@
       {#each x.boxModules as p (`${p.plugin}/${p.id}`)}
         <div class="panel box-module"><ModulePanel panel={p} scope={PANEL_SCOPE.box} boxId={x.boitier.id} lang={data.lang} /></div>
       {/each}
-      <DeviceList appareils={x.appareils} modules={x.modules} panelsOnly expanded lang={data.lang} />
+      <DeviceList appareils={x.appareils} modules={x.modules} panelsOnly cards lang={data.lang} />
     </section>
   {/each}
 </CloudLayout>
 
 <style>
+  /* le cadre du boitier, puis la pile des volets : ecartes, jamais colles */
+  .module-tab-box { display: grid; gap: 1rem; }
   .module-tab-box + .module-tab-box { margin-top: 2rem; }
   h2 { font-size: 1.05rem; margin: 0 0 .8rem; }
 </style>
