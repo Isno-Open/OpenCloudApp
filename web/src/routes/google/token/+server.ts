@@ -5,6 +5,7 @@ import type { RequestHandler } from './$types';
 import { readBody } from '#lib/server/http.ts';
 import { getAccount } from '@opencloudapp/core/store.js';
 import { googleHomeReady, clientOk, readAuthCode, readRefreshToken, makeAccessToken, makeRefreshToken, ACCESS_TTL_S } from '#lib/server/google-oauth.ts';
+import { markKnownToGoogle } from '#lib/server/google-known-accounts.ts';
 
 const GRANT = { code: 'authorization_code', refresh: 'refresh_token' } as const;
 const TOKEN_TYPE = 'Bearer';
@@ -20,6 +21,7 @@ export const POST: RequestHandler = async ({ request }) => {
   if (grant === GRANT.code) {
     const acc = readAuthCode(String(b.code ?? ''));
     if (!acc) return reply(400, { error: 'invalid_grant' });
+    markKnownToGoogle(acc);   // liaison faite : les envois a Google reprennent pour ce compte
     const access = makeAccessToken(acc), refresh = makeRefreshToken(acc);
     if (!access || !refresh) return reply(500, { error: 'server_error' });
     return reply(200, { token_type: TOKEN_TYPE, access_token: access, refresh_token: refresh, expires_in: ACCESS_TTL_S });
@@ -28,6 +30,7 @@ export const POST: RequestHandler = async ({ request }) => {
     const acc = readRefreshToken(String(b.refresh_token ?? ''));
     // compte retire depuis la liaison : le jeton, sans etat, verifie encore ; Google doit cesser de le rafraichir
     if (!acc || !(await getAccount(acc))) return reply(400, { error: 'invalid_grant' });
+    markKnownToGoogle(acc);
     const access = makeAccessToken(acc);
     if (!access) return reply(500, { error: 'server_error' });
     return reply(200, { token_type: TOKEN_TYPE, access_token: access, expires_in: ACCESS_TTL_S });

@@ -8,6 +8,7 @@
 import { createSign } from 'node:crypto';
 import { googleHomeSettings } from '@opencloudapp/core/plugins/google-home.js';
 import { agentUserIdOf } from '#lib/server/google-oauth.ts';
+import { markUnknownToGoogle } from '#lib/server/google-known-accounts.ts';
 
 const SCOPE = 'https://www.googleapis.com/auth/homegraph';
 const DEFAULT_TOKEN_URI = 'https://oauth2.googleapis.com/token';
@@ -84,18 +85,30 @@ async function accessToken(now = Date.now()): Promise<string | null> {
 
 const reqId = (): string => `isno-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-async function post(url: string, payload: object): Promise<boolean> {
+const HTTP_NOT_FOUND = 404;
+/** Issue d'un appel HomeGraph. `notFound` : Google ne connait pas ce que l'appel designe (voir plus bas). */
+const POSTED = { ok: 'ok', notFound: 'not_found', failed: 'failed' } as const;
+type Posted = (typeof POSTED)[keyof typeof POSTED];
+
+async function post(url: string, payload: object): Promise<Posted> {
   const token = await accessToken();
-  if (!token) return false;
+  if (!token) return POSTED.failed;
   try {
     const r = await fetch(url, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) });
-    if (!r.ok) {
-      if (r.status === 401) cached = null;   // jeton rejete : le prochain appel en redemande un
-      console.error(`[homegraph] ${url.split(':').pop()} : HTTP ${r.status}`);
-      return false;
-    }
-    return true;
-  } catch (e) { console.error('[homegraph] appel :', e instanceof Error ? e.message : e); return false; }
+    if (r.ok) return POSTED.ok;
+    if (r.status === 401) cached = null;   // jeton rejete : le prochain appel en redemande un
+    console.error(`[homegraph] ${url.split(':').pop()} : HTTP ${r.status}`);
+    return r.status === HTTP_NOT_FOUND ? POSTED.notFound : POSTED.failed;
+  } catch (e) { console.error('[homegraph] appel :', e instanceof Error ? e.message : e); return POSTED.failed; }
+}
+
+/** Request Sync ; son 404 dit, lui, que Google ne connait pas l'UTILISATEUR (compte jamais lie, ou delie) :
+ *  le compte est retenu comme inconnu, et ses envois s'arretent (google-known-accounts.ts). */
+async function postSync(accountId: string, agentUserId: string): Promise<boolean> {
+  const r = await post(REQUEST_SYNC_URL, { agentUserId, async: true });
+  if (r === POSTED.notFound && markUnknownToGoogle(accountId))
+    console.log(`[homegraph] compte ${accountId} inconnu de Google (non lie) : envois suspendus jusqu'a sa prochaine liaison`);
+  return r === POSTED.ok;
 }
 
 /** Pousse l'etat des appareils d'un compte a Google (Report State). `states` : par id d'appareil Google.
@@ -106,7 +119,12 @@ export async function reportState(accountId: string, states: Record<string, obje
   // Google connait le compte par son identifiant opaque, jamais par son adresse
   const agentUserId = agentUserIdOf(accountId);
   if (!agentUserId) return false;
-  return post(REPORT_URL, { requestId: reqId(), agentUserId, payload: { devices: { states } } });
+  const r = await post(REPORT_URL, { requestId: reqId(), agentUserId, payload: { devices: { states } } });
+  // 404 de Report State : un appareil que Google n'a pas encore (ajoute depuis le dernier SYNC), OU un
+  // utilisateur qu'il ne connait pas. Request Sync tranche : il resynchronise dans le premier cas, et
+  // rend 404 lui aussi dans le second (le compte est alors retenu comme non lie).
+  if (r === POSTED.notFound) await postSync(accountId, agentUserId);
+  return r === POSTED.ok;
 }
 
 /** Demande a Google de resynchroniser la liste des appareils d'un compte (Request Sync). Rend true si
@@ -115,7 +133,7 @@ export async function requestSync(accountId: string): Promise<boolean> {
   if (!homeGraphReady()) return false;
   const agentUserId = agentUserIdOf(accountId);
   if (!agentUserId) return false;
-  return post(REQUEST_SYNC_URL, { agentUserId, async: true });
+  return postSync(accountId, agentUserId);
 }
 
 /** Rompt la liaison d'un compte chez Google : Google oublie cet utilisateur et ses appareils (appele

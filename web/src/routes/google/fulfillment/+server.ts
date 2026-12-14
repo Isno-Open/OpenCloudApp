@@ -6,6 +6,7 @@ import { googleHomeReady, readAccessToken } from '#lib/server/google-oauth.ts';
 import { fulfill } from '#lib/server/google-smarthome.ts';
 import { whenRelaySettled } from '@opencloudapp/core/mqtt.js';
 import { getAccount } from '@opencloudapp/core/store.js';
+import { markKnownToGoogle } from '#lib/server/google-known-accounts.ts';
 
 // Google attend une reponse en quelques secondes : on laisse ce delai a l'etat pour se peupler apres un
 // redemarrage, pas plus.
@@ -19,6 +20,7 @@ export const POST: RequestHandler = async ({ request }) => {
   // 401 : Google rafraichit alors le jeton (echange refresh_token) et rejoue la requete.
   // un jeton reste signe apres le retrait du compte (il est sans etat) : le compte doit encore exister
   if (!account || !(await getAccount(account))) return new Response(JSON.stringify({ error: 'invalid_token' }), { status: 401, headers: { 'content-type': 'application/json' } });
+  markKnownToGoogle(account);   // Google utilise ce compte : il le connait
   // Etat des boitiers pas encore peuple (redemarrage) : repondre maintenant donnerait une liste vide ou
   // incomplete, et Google RETIRE les appareils absents d'un SYNC (pieces et routines perdues). Un echec,
   // lui, ne change rien chez Google, qui reessaiera.
