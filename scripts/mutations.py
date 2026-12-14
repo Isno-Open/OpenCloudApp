@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Temoins de mutation du coeur : chaque controle doit etre APPELE. On retire un appel (ou on le contourne), les
-essais du serveur doivent echouer, puis on remet le fichier tel quel. Un temoin qui ne fait rien echouer fait
+essais du serveur doivent echouer, puis on remet le fichier tel quel. Meme chose pour le controle de la charte du
+portail (scripts/check-charte.mjs), dont l'appel par le build du web est lui aussi eprouve. Un temoin qui ne fait rien echouer fait
 echouer ce script. Lance en CI (.github/workflows/ci.yml), depuis la racine du depot."""
 import pathlib, subprocess, sys
 
@@ -61,8 +62,46 @@ def compiles() -> bool:
     """Une mutation qui ne compile plus ne prouve rien (les essais tombent pour une autre raison)."""
     return subprocess.run(["npx", "tsc", "--noEmit", "-p", "tsconfig.test.json"], cwd=SERVER, capture_output=True).returncode == 0
 
+# La charte du portail (web/src/lib/styles/charte.css), copie de celle d'isno-ui : chaque temoin est une liste de
+# (fichier, texte d'origine, texte mute), appliques ensemble. Le controle doit refuser chacun.
+CHARTE = "web/src/lib/styles/charte.css"
+CHECK = "scripts/check-charte.mjs"
+CHARTE_MUTATIONS = [
+    # l'ancien proprietaire (OpenProfalux ui/src/styles/tokens.css, deplace dans isno-ui le 2026-12-14) : absent, refuse
+    ("ancien chemin du proprietaire", [(CHECK, 'const OWNER_PATH = "src/styles/tokens.css";', 'const OWNER_PATH = "ui/src/styles/tokens.css";')]),
+    # une copie retouchee a la main
+    ("copie retouchee", [(CHARTE, "--radius:18px;", "--radius:19px;")]),
+    # une copie reduite a son en-tete face a un proprietaire vide : egales, le refus du vide doit les arreter
+    ("copie et proprietaire vides", [(CHARTE, "", None), (CHECK, "const owner = await res.text();", 'const owner = ""; await res.text();')]),
+]
+
+def charte_fails(build: bool) -> bool:
+    """Le controle refuse-t-il ? Par le build du web (l'appel lui-meme est alors verifie) ou par le script seul."""
+    cmd, cwd = (["npm", "run", "build"], "web") if build else (["node", CHECK], ".")
+    return subprocess.run(cmd, cwd=cwd, capture_output=True).returncode != 0
+
+def charte_witness(name: str, edits: list, build: bool) -> bool:
+    """Applique les remplacements, lance le controle, remet les fichiers. Vrai si la mutation survit.
+    Un texte mute None garde l'en-tete du fichier (ses 4 premieres lignes) et retire le reste."""
+    saved = {f: pathlib.Path(f).read_text() for f, _, _ in edits}
+    try:
+        for f, o, n in edits:
+            p = pathlib.Path(f); src = p.read_text()
+            if n is None:
+                p.write_text("\n".join(src.split("\n")[:4]) + "\n"); continue
+            if src.count(o) != 1:
+                print(f"{f} : motif introuvable ou multiple : {o[:70]!r}"); return True
+            p.write_text(src.replace(o, n))
+        survived = not charte_fails(build)
+    finally:
+        for f, src in saved.items(): pathlib.Path(f).write_text(src)
+    print(f"{'SURVIT' if survived else 'attrape'} : charte{' (par le build du web)' if build else ''} : {name}")
+    return survived
+
 if not tests_pass():
     print("les essais echouent sur le code d'origine"); sys.exit(1)
+if charte_fails(build=False):
+    print("le controle de la charte echoue sur la copie d'origine"); sys.exit(1)
 bad = 0
 for path, old, new in MUTATIONS:
     p = pathlib.Path(path); src = p.read_text()
@@ -80,4 +119,9 @@ for path, old, new in MUTATIONS:
         p.write_text(src)
     print(f"{'SURVIT' if survived else 'attrape'} : {path} : {olds[-1].strip()[:80]}")
     bad |= survived
+for name, edits in CHARTE_MUTATIONS:
+    bad |= charte_witness(name, edits, build=False)
+# l'APPEL : une copie retouchee doit faire echouer « npm run build » du web. Si package.json n'appelle plus le
+# controle, vite construit sans broncher et ce temoin survit.
+bad |= charte_witness("copie retouchee", CHARTE_MUTATIONS[1][1], build=True)
 sys.exit(bad)
