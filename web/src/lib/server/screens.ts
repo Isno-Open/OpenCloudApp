@@ -26,7 +26,8 @@ import { boot } from '#lib/server/boot.ts';
 import { googleHomeReady } from '#lib/server/google-oauth.ts';
 import { withGooglePinState } from '#lib/server/google-smarthome.ts';
 import { HOST_CHECK, requestScheme, type HostCheck } from '#lib/server/hosts.ts';
-import { LANG, ROUTES, t, type Lang } from '#lib/i18n.ts';
+import { LANG, ROUTES, LOGIN_PARAM, t, type Lang } from '#lib/i18n.ts';
+import { externalLoginHref } from '@opencloudapp/core/login-href.js';
 import { LINK_VIEW, LINK_COOKIE, type LinkView } from '#lib/link.ts';
 import { parseLoginError, LOGIN_INFO } from '#lib/login.ts';
 import { PASSWORD_MODE, type PasswordMode } from '#lib/password-view.ts';
@@ -74,23 +75,15 @@ export async function accountScreen(lang: Lang, request: Request) {
 }
 
 /** Connexion : renvoi vers le site externe s'il y en a un (sauf ?local=1, l'entree de l'operateur). */
-/**
- * L'adresse de connexion externe, avec la langue quand le visiteur l'a CHOISIE (`lang=en` depuis
- * /en/sign-in). Le francais est l'entree par defaut, sans prefixe : rien n'est ajoute, et le site de
- * connexion choisit alors d'apres le navigateur, parmi ses propres langues (plus nombreuses que celles
- * du portail). Le site recoit un choix, il ne re-deduit rien de l'adresse du portail.
- */
-function withChosenLang(ext: string | null, lang: Lang): string | null {
-  if (!ext || lang === LANG.fr) return ext;
-  const u = new URL(ext);
-  u.searchParams.set('lang', lang);
-  return u.toString();
-}
-
 export async function loginScreen(lang: Lang, request: Request, url: URL) {
   if (await resolveAccountId(request)) redirect(302, ROUTES.appareils[lang]);
   const local = await localLoginEnabled();
-  const ext = withChosenLang(local && url.searchParams.get('local') === '1' ? null : await loginRedirect(), lang);
+  const conf = local && url.searchParams.get('local') === '1' ? null : await loginRedirect();
+  // la liaison Google Home n'impose pas de langue (any_lang) et revient a elle-meme (back)
+  const ext = conf ? externalLoginHref(conf, {
+    lang: url.searchParams.get(LOGIN_PARAM.anyLang) === '1' ? null : lang,
+    back: url.searchParams.get(LOGIN_PARAM.back), home: ROUTES.appareils[lang], host: url.host,
+  }) : null;
   // SvelteKit refuse par defaut une redirection vers un autre site : on autorise exactement l'origine
   // de l'adresse de connexion reglee par l'operateur, rien d'autre
   if (ext) redirect(302, ext, { external: [new URL(ext).origin] });

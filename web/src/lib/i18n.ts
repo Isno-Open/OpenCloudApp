@@ -8,29 +8,36 @@ import type { PluginCategory, Icon } from '@opencloudapp/core/plugin-contract.js
 import type { PluginGroup } from '#lib/plugins-view.ts';
 import type { HardwareStatus } from '@opencloudapp/core/plugins/external-auth.js';
 
+import { preferredLang } from '@opencloudapp/core/browser-lang.js';
+
 export const LANG = { fr: 'fr', en: 'en' } as const;
 export type Lang = (typeof LANG)[keyof typeof LANG];
 export const otherLang = (l: Lang): Lang => (l === LANG.fr ? LANG.en : LANG.fr);
 /** Langue d'une page d'apres son chemin : anglais sous /en, francais ailleurs. */
 export const langOfPath = (path: string): Lang => (path === '/en' || path.startsWith('/en/') ? LANG.en : LANG.fr);
+/** Langue d'un visiteur dont le navigateur ne demande aucune langue du portail (italien, allemand...). */
+export const FOREIGN_LANG: Lang = LANG.en;
+
 /**
- * Langue d'une page atteinte de l'exterieur sans langue dans son chemin (consentement Google Home) :
- * la premiere langue du navigateur que le portail parle, par ordre de preference (`q`). Un navigateur
- * qui ne demande ni le francais ni l'anglais (italien, allemand...) lit l'anglais.
+ * Pages atteintes de l'exterieur sans langue dans leur chemin : elles parlent la langue du navigateur.
+ * Le consentement Google Home est ouvert par l'app Google Home, qui ne dit pas quelle langue le
+ * visiteur a choisie ici.
  */
-export function langOfAcceptLanguage(header: string | null): Lang {
-  const known = new Set<string>(Object.values(LANG));
-  const ranked = (header ?? '').split(',')
-    .map((part) => {
-      const [tag = '', ...params] = part.trim().split(';');
-      const q = params.map((x) => /^\s*q=([\d.]+)\s*$/.exec(x)?.[1]).find((v) => v !== undefined);
-      return { lang: tag.trim().toLowerCase().split('-')[0] ?? '', q: q === undefined ? 1 : Number(q) };
-    })
-    .filter((x) => x.q > 0)
-    .sort((a, b) => b.q - a.q);
-  const hit = ranked.find((x) => known.has(x.lang));
-  return hit?.lang === LANG.fr ? LANG.fr : LANG.en;
-}
+export const BROWSER_LANG_PATHS: ReadonlySet<string> = new Set(['/google/authorize']);
+
+/** La premiere langue du navigateur que le portail parle, par ordre de preference (`q`), sinon FOREIGN_LANG. */
+export const langOfAcceptLanguage = (header: string | null): Lang => preferredLang(header, Object.values(LANG)) ?? FOREIGN_LANG;
+
+/** Langue d'une requete : celle de son chemin, ou celle du navigateur pour les pages sans langue. */
+export const langOfRequest = (path: string, acceptLanguage: string | null): Lang =>
+  BROWSER_LANG_PATHS.has(path) ? langOfAcceptLanguage(acceptLanguage) : langOfPath(path);
+
+/**
+ * Parametres de la page de connexion. `back` : le chemin du portail ou revenir une fois connecte (la
+ * liaison Google Home en cours). `any_lang` : le visiteur n'a choisi aucune langue ici, le site de
+ * connexion prend celle de son navigateur (il en parle plus que le portail : de, it...).
+ */
+export const LOGIN_PARAM = { back: 'back', anyLang: 'any_lang' } as const;
 
 /** Forme des textes : chaque cle existe dans les deux langues (verifie par `satisfies`). */
 interface S {
