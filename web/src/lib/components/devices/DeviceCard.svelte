@@ -23,20 +23,9 @@
   const position = $derived(shown.find((c) => c.kind === CONTROL.position));
   const others = $derived(shown.filter((c) => c.kind !== CONTROL.action && c.kind !== CONTROL.position));
   const num = (v: ControlValue | undefined): number | null => (typeof v === 'number' ? v : null);
-  // la valeur de position est une FERMETURE (family-contract : 0 = ouvert, 100 = ferme) ; la barre la
-  // montre telle quelle (pleine = fermee), le libelle parle en ouverture (posState)
+  // la valeur de position est une FERMETURE (family-contract : 0 = ouvert, 100 = ferme). Comme sur
+  // l'interface du boitier, la barre et le nombre montrent cette meme valeur, sans autre mot.
   const closure = $derived(position ? num(a.values[position.id]) : null);
-  const PERCENT_FULL = 100;
-  const opening = $derived(closure === null ? null : PERCENT_FULL - closure);
-  // sens de la derniere course vue : un volet qui monte se dit « ouvert a x % », qui descend « ferme a
-  // x % » ; au repos, le libelle garde le sens de sa derniere course (au chargement : ferme a x %)
-  let rising = $state(false);
-  let lastClosure: number | null = null;   // pas reactif : seulement compare a la nouvelle valeur
-  $effect(() => {
-    const c = closure;
-    if (c !== null && lastClosure !== null && c !== lastClosure) rising = c < lastClosure;
-    lastClosure = c;
-  });
 
   let sending = $state<string | null>(null);
   // action a confirmer (ex. supprimer) : la question s'affiche dans la carte, pas dans une boite du navigateur
@@ -86,14 +75,14 @@
     <!-- UNE barre, comme sur le boitier : elle montre la FERMETURE (pleine = ferme) et sa poignee ; si la
          position se regle, un curseur invisible la recouvre (clic, glisser, clavier), sans seconde barre. -->
     <div class="position">
-      <div class={['gauge', { disabled: !a.online }]} style={`--p:${closure ?? 50}`} title={opening !== null ? s.posState(opening, rising) : undefined}>
+      <div class={['gauge', { disabled: !a.online }]} style={`--p:${closure ?? 50}`} title={closure !== null ? s.posState(closure) : undefined}>
         <span class="fill"></span><span class="handle"></span>
         {#if position.kind === CONTROL.position && position.settable}
           <input class="pos-range" type="range" min="0" max="100" step="1" value={closure ?? 50} aria-label={position.label[lang]} data-control={position.id}
             disabled={!a.online} onchange={(e) => send(position.id, Number(e.currentTarget.value))} />
         {/if}
       </div>
-      <span class="pos-label">{opening === null ? s.posUnknown : s.posState(opening, rising)}</span>
+      <span class="pos-label">{closure === null ? s.posUnknown : s.posState(closure)}</span>
     </div>
   {/if}
   {#each others as c (c.id)}
