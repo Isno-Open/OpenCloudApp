@@ -21,6 +21,7 @@
   import type { DeviceModules } from '#lib/types.ts';
   import { relativeTime } from '#lib/time.ts';
   import { invalidateAll } from '$app/navigation';
+  import { liveRefresh } from '#lib/live-refresh.ts';
 
   /** modules : les panneaux de modules de chaque appareil (par identifiant sur le boitier) ; boxModules : ceux du
    *  boitier, dans l'onglet Gerer */
@@ -52,6 +53,8 @@
     if (b.installing) seenUntil = Date.now() + WATCH_MS;
     return !!b.installing || Math.max(watchUntil, seenUntil) > Date.now();
   };
+  // les cartes des appareils du boitier suivent leur position en direct, comme sur l'accueil
+  $effect(() => liveRefresh());
   $effect(() => {
     void watchUntil;
     if (!watching()) return;

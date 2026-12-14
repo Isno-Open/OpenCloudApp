@@ -14,6 +14,7 @@
   const s = $derived(t(data.lang));
   import { flip } from 'svelte/animate';
   import { invalidateAll } from '$app/navigation';
+  import { liveRefresh } from '#lib/live-refresh.ts';
   import { postJson, ignoreBody } from '#lib/api.ts';
   import type { Appareil } from '#lib/types.ts';
   import { KIND_PLACE } from '@opencloudapp/core/family-contract.js';
@@ -32,6 +33,8 @@
   const REFRESH_MS = 1500;     // le temps que le boitier applique et republie l'ordre
   const EDGE_PX = 64, SCROLL_PX = 12;   // defilement automatique pres du bord de l'ecran
   let drag = $state<{ box: string; slug: string; from: number } | null>(null);
+  // positions et etats relus en direct, sauf pendant un glisser
+  $effect(() => liveRefresh(() => drag !== null));
   let dragError = $state<string | null>(null);
   function startDrag(box: string, slug: string, e: PointerEvent): void {
     if (e.button !== 0) return;
