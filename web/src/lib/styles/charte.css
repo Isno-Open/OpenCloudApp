@@ -1,10 +1,11 @@
-/* COPIE EXACTE, NE PAS MODIFIER ICI. Proprietaire : depot Isno-Open/OpenProfalux, fichier ui/src/styles/tokens.css
-   (la charte de l'interface du boitier). Le cloud a la meme apparence que le boitier : il en consomme la
-   charte telle quelle. Reference copiee : OpenProfalux@50921c4d518b14913f18d88c1295a8bbd5d0fef9.
-   Toute divergence avec le proprietaire est refusee par scripts/check-charte.sh. */
-/* La charte : toutes les couleurs, rayons et espacements de l'interface. Les composants ne lisent que
+/* COPIE EXACTE, NE PAS MODIFIER ICI. Proprietaire : depot Isno-Open/isno-ui, fichier src/styles/tokens.css
+   (la charte commune des interfaces ISNO, celle du boitier OpenProfalux comme celle du cloud). Le cloud a la
+   meme apparence que le boitier : il en consomme la charte telle quelle. Reference copiee : isno-ui@4456017d6fe3495c58e84f9169ac9d7e5a5317ff.
+   Toute divergence avec le proprietaire est refusee par scripts/check-charte.mjs, appele par le build du web. */
+/* La charte des interfaces ISNO : toutes les couleurs, rayons et espacements. Les composants ne lisent que
    ces variables. Theme sombre par defaut, clair avec data-theme="light" sur <html> (bouton de l'en-tete,
-   memorise dans localStorage). */
+   memorise par l'application). Une application ajoute ses propres variables dans sa feuille a elle, sans
+   redefinir celles-ci. */
 
 /* ── Sombre ── */
 :root{
