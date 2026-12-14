@@ -8,6 +8,7 @@
 import { createSign } from 'node:crypto';
 import { googleHomeSettings } from '@opencloudapp/core/plugins/google-home.js';
 import { agentUserIdOf } from '#lib/server/google-oauth.ts';
+import { markUnknownToGoogle } from '#lib/server/google-known-accounts.ts';
 
 const SCOPE = 'https://www.googleapis.com/auth/homegraph';
 const DEFAULT_TOKEN_URI = 'https://oauth2.googleapis.com/token';
@@ -84,13 +85,20 @@ async function accessToken(now = Date.now()): Promise<string | null> {
 
 const reqId = (): string => `isno-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-async function post(url: string, payload: object): Promise<boolean> {
+const HTTP_NOT_FOUND = 404;
+
+async function post(url: string, payload: object, accountId: string): Promise<boolean> {
   const token = await accessToken();
   if (!token) return false;
   try {
     const r = await fetch(url, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) });
     if (!r.ok) {
       if (r.status === 401) cached = null;   // jeton rejete : le prochain appel en redemande un
+      // 404 : Google ne connait pas ce compte (jamais lie, ou delie). Dit une fois, puis plus d'envoi.
+      if (r.status === HTTP_NOT_FOUND) {
+        if (markUnknownToGoogle(accountId)) console.log(`[homegraph] compte ${accountId} inconnu de Google (non lie) : envois suspendus jusqu'a sa prochaine liaison`);
+        return false;
+      }
       console.error(`[homegraph] ${url.split(':').pop()} : HTTP ${r.status}`);
       return false;
     }
@@ -106,7 +114,7 @@ export async function reportState(accountId: string, states: Record<string, obje
   // Google connait le compte par son identifiant opaque, jamais par son adresse
   const agentUserId = agentUserIdOf(accountId);
   if (!agentUserId) return false;
-  return post(REPORT_URL, { requestId: reqId(), agentUserId, payload: { devices: { states } } });
+  return post(REPORT_URL, { requestId: reqId(), agentUserId, payload: { devices: { states } } }, accountId);
 }
 
 /** Demande a Google de resynchroniser la liste des appareils d'un compte (Request Sync). Rend true si
@@ -115,7 +123,7 @@ export async function requestSync(accountId: string): Promise<boolean> {
   if (!homeGraphReady()) return false;
   const agentUserId = agentUserIdOf(accountId);
   if (!agentUserId) return false;
-  return post(REQUEST_SYNC_URL, { agentUserId, async: true });
+  return post(REQUEST_SYNC_URL, { agentUserId, async: true }, accountId);
 }
 
 /** Rompt la liaison d'un compte chez Google : Google oublie cet utilisateur et ses appareils (appele

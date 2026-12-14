@@ -7,6 +7,7 @@ import { pushMemory, rememberPush, forgetBox } from '#lib/server/google-push-mem
 import { deviceAccount, getAccount, onAccountRemoved } from '@opencloudapp/core/store.js';
 import { reportable } from '#lib/server/google-smarthome.ts';
 import { reportState, requestSync, unlinkAgentUser, homeGraphReady } from '#lib/server/google-homegraph.ts';
+import { unknownToGoogle } from '#lib/server/google-known-accounts.ts';
 
 const DEBOUNCE_MS = 1500;
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -31,6 +32,7 @@ async function push(family: string, box: string): Promise<void> {
   try {
     const account = await deviceAccount(box);   // le message MQTT ne porte pas le compte
     if (!account) { forgetBox(box); return; }
+    if (unknownToGoogle(account)) return;   // compte non lie a Google Home : rien a lui dire
     const { states, declared } = await reportable(account, box);
     const memory = pushMemory(box, account);
     const plan = planGooglePush(memory, states, declared);
