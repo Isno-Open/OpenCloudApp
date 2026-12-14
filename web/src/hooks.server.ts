@@ -13,7 +13,7 @@ import { resolveAccountId, plugins } from '#lib/server/auth.ts';
 import { loadConfig } from '@opencloudapp/core/config.js';
 import { activeTheme } from '@opencloudapp/core/themes.js';
 import { THEME_MODE, type ThemeMode } from '@opencloudapp/core/plugin-contract.js';
-import { ROUTES, langOfPath } from '#lib/i18n.ts';
+import { ROUTES, langOfRequest } from '#lib/i18n.ts';
 
 // Pages toujours accessibles a un compte qui doit encore activer sa double authentification.
 const TOTP_FREE = new Set<string>([...Object.values(ROUTES.compte), ...Object.values(ROUTES.connexion)]);
@@ -41,7 +41,7 @@ async function defaultMode(): Promise<ThemeMode> {
 
 export const handle: Handle = async ({ event, resolve }) => {
   const p = event.url.pathname;
-  event.locals.lang = langOfPath(p);
+  event.locals.lang = langOfRequest(p, event.request.headers.get('accept-language'));
   const bypass = p === SETUP_PATH || p.startsWith('/api/setup') || p.startsWith('/_app') || p.includes('.');
   if (!isConfigured()) {
     if (!announced) {

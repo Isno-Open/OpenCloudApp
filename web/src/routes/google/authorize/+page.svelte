@@ -2,7 +2,7 @@
   // Ecran de consentement : « Autoriser Google Home a piloter vos volets/portails ? ». Textes bilingues
   // en local (page isolee, atteinte depuis l'app Google Home), gabarit sans barre comme la connexion.
   import BareLayout from '#lib/components/layout/BareLayout.svelte';
-  import { ROUTES, LANG, type Lang } from '#lib/i18n.ts';
+  import { ROUTES, LANG, LOGIN_PARAM, type Lang } from '#lib/i18n.ts';
   import type { PageProps } from './$types';
   const { data }: PageProps = $props();
   const lang = $derived<Lang>(data.lang === LANG.en ? LANG.en : LANG.fr);
@@ -13,7 +13,7 @@
       ask: (acc: string) => `Autoriser Google Home à voir et piloter les volets et portails du compte ${acc} ?`,
       note: 'Vous pourrez retirer cet accès à tout moment depuis l’app Google Home.',
       allow: 'Autoriser', deny: 'Refuser',
-      needLogin: 'Connectez-vous à votre compte ISNO dans ce navigateur, puis relancez la liaison depuis l’app Google Home.',
+      needLogin: 'Connectez-vous à votre compte ISNO : vous reviendrez ensuite ici pour autoriser Google Home.',
       login: 'Se connecter',
     },
     en: {
@@ -21,11 +21,13 @@
       ask: (acc: string) => `Allow Google Home to see and control the shutters and gates of account ${acc}?`,
       note: 'You can remove this access at any time from the Google Home app.',
       allow: 'Allow', deny: 'Deny',
-      needLogin: 'Sign in to your ISNO account in this browser, then start the linking again from the Google Home app.',
+      needLogin: 'Sign in to your ISNO account: you will then come back here to allow Google Home.',
       login: 'Sign in',
     },
   };
   const tt = $derived(lang === LANG.en ? T.en : T.fr);
+  // connexion puis retour ici ; aucune langue imposee : le site de connexion prend celle du navigateur
+  const loginHref = $derived(`${ROUTES.connexion[lang]}?${new URLSearchParams({ [LOGIN_PARAM.back]: data.back, [LOGIN_PARAM.anyLang]: '1' })}`);
 </script>
 
 <BareLayout title={tt.title} lang={data.lang} portalName={data.shell.portalName} theme={data.shell.theme} app={data.shell.app}>
@@ -50,7 +52,7 @@
       </div>
     {:else}
       <p class="ask">{tt.needLogin}</p>
-      <a class="primary" href={ROUTES.connexion[lang]}>{tt.login}</a>
+      <a class="primary" href={loginHref}>{tt.login}</a>
     {/if}
   </section>
 </BareLayout>
