@@ -13,6 +13,24 @@ export type Lang = (typeof LANG)[keyof typeof LANG];
 export const otherLang = (l: Lang): Lang => (l === LANG.fr ? LANG.en : LANG.fr);
 /** Langue d'une page d'apres son chemin : anglais sous /en, francais ailleurs. */
 export const langOfPath = (path: string): Lang => (path === '/en' || path.startsWith('/en/') ? LANG.en : LANG.fr);
+/**
+ * Langue d'une page atteinte de l'exterieur sans langue dans son chemin (consentement Google Home) :
+ * la premiere langue du navigateur que le portail parle, par ordre de preference (`q`). Un navigateur
+ * qui ne demande ni le francais ni l'anglais (italien, allemand...) lit l'anglais.
+ */
+export function langOfAcceptLanguage(header: string | null): Lang {
+  const known = new Set<string>(Object.values(LANG));
+  const ranked = (header ?? '').split(',')
+    .map((part) => {
+      const [tag = '', ...params] = part.trim().split(';');
+      const q = params.map((x) => /^\s*q=([\d.]+)\s*$/.exec(x)?.[1]).find((v) => v !== undefined);
+      return { lang: tag.trim().toLowerCase().split('-')[0] ?? '', q: q === undefined ? 1 : Number(q) };
+    })
+    .filter((x) => x.q > 0)
+    .sort((a, b) => b.q - a.q);
+  const hit = ranked.find((x) => known.has(x.lang));
+  return hit?.lang === LANG.fr ? LANG.fr : LANG.en;
+}
 
 /** Forme des textes : chaque cle existe dans les deux langues (verifie par `satisfies`). */
 interface S {

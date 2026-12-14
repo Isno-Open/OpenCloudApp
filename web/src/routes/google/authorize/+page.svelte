@@ -50,7 +50,9 @@
       </div>
     {:else}
       <p class="ask">{tt.needLogin}</p>
-      <a class="primary" href={ROUTES.connexion[lang]}>{tt.login}</a>
+      <!-- l'entree sans langue : le site de connexion choisit celle du navigateur (fr, en, de, it...),
+           plus fine que les deux du portail -->
+      <a class="primary" href={ROUTES.connexion[LANG.fr]}>{tt.login}</a>
     {/if}
   </section>
 </BareLayout>
