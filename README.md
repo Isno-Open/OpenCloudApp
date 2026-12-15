@@ -147,7 +147,8 @@ dans l'adresse : un jeton réservé aux requêtes sécurisées est refusé en qu
 réglage, ou le plugin est inactif : rien ne part.
 
 Ce qui est suivi :
-- les **pages HTML vues** (GET, statut sous 400), hors ressources (`/_app`, fichiers), `/api/`,
+- les **pages HTML vues** (GET, statut sous 400), hors ressources (`/_app`, fichiers, reconnus à leur
+  motif de route et non à un point dans l'adresse, qu'un e-mail porte aussi), `/api/`,
   `/setup` et routes appelées par les serveurs de Google (`/google/token`, `/google/fulfillment`). La
   page de liaison `/google/authorize` est suivie ;
 - les **navigations côté client** : le routeur de SvelteKit change de page sans redemander de HTML.

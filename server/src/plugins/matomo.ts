@@ -121,13 +121,13 @@ const ERROR_STATUS = 400;
 /** La reponse, telle que le filtre la regarde. */
 export type PageResponse = { method: string; status: number; contentType: string | null };
 
-/** Fonction pure : ce chemin est-il hors des fichiers (un point) et de UNTRACKED_PATHS (le chemin
- *  lui-meme ou ce qui est dessous) ? */
-const outsideUntracked = (path: string): boolean =>
-  !path.includes(".") && !UNTRACKED_PATHS.some((p) => path === p || path.startsWith(`${p}/`));
+/** Fonction pure : ce chemin est-il hors de UNTRACKED_PATHS (le chemin lui-meme ou ce qui est dessous) ? */
+const outsideUntracked = (path: string): boolean => !UNTRACKED_PATHS.some((p) => path === p || path.startsWith(`${p}/`));
 
-/** Fonction pure : cette reponse est-elle une page vue ? GET, HTML, sans erreur, hors fichiers et hors
- *  UNTRACKED_PATHS. `path` : le chemin reel de la requete. */
+/** Fonction pure : cette reponse est-elle une page vue ? GET, HTML, sans erreur, hors UNTRACKED_PATHS.
+ *  `path` : le chemin reel de la requete. Un point n'y est PAS un critere : l'e-mail d'un compte en porte
+ *  un (/utilisateurs/alice%40exemple.fr) ; les fichiers sont ecartes sur leur motif de route
+ *  (isTrackedRoute), qui n'est donne que par le routeur. */
 export function isTrackedPage(path: string, res: PageResponse): boolean {
   if (res.method !== GET || res.status >= ERROR_STATUS) return false;
   if (!(res.contentType ?? "").toLowerCase().startsWith(HTML_TYPE)) return false;
@@ -136,8 +136,9 @@ export function isTrackedPage(path: string, res: PageResponse): boolean {
 
 /** Motif de route SvelteKit (`/boitier/[id]`) : des segments, rien d'autre, borne. */
 const ROUTE_RE = /^\/[A-Za-z0-9_\-\/\[\]]{0,200}$/;
-/** Fonction pure : ce motif de route peut-il partir ? De la bonne forme, et hors UNTRACKED_PATHS. Un motif
- *  venu du navigateur (navigation cote client) passe par ici : rien d'autre qu'un motif n'est accepte. */
+/** Fonction pure : ce motif de route peut-il partir ? De la bonne forme (donc sans point : un fichier,
+ *  /manifest.webmanifest), et hors UNTRACKED_PATHS. Un motif venu du navigateur (navigation cote client)
+ *  passe par ici : rien d'autre qu'un motif n'est accepte. */
 export const isTrackedRoute = (route: string | null): route is string => route !== null && ROUTE_RE.test(route) && outsideUntracked(route);
 
 /** Evenements suivis : une categorie, et les actions qu'elle connait. Rien d'autre ne part en evenement. */

@@ -60,6 +60,7 @@ MUTATIONS = [
     ("server/src/plugins/matomo.ts", "if (ref && !samePortal(ref, t.origin, hit.origin)) b.set", "if (ref) b.set"),
     ("server/src/plugins/matomo.ts", "if (!isTrackedPage(path, res) || ", "if ("),
     ("server/src/plugins/matomo.ts", "  if (!isTrackedRoute(hit.route)) return Promise.resolve(false);\n", ""),
+    ("server/src/plugins/matomo.ts", "route !== null && ROUTE_RE.test(route) && outsideUntracked(route)", "route !== null && outsideUntracked(route)"),
     ("web/src/lib/server/audience.ts", "route: string | null = event.route.id)", "route: string | null = event.url.pathname)"),
     ("web/src/routes/+layout.svelte", "    navigator.sendBeacon(AUDIENCE_PATH,", "    void (AUDIENCE_PATH,"),
     ("web/src/routes/api/audience/+server.ts", "  if (route !== null) trackClientNavigation(event, route);\n", ""),

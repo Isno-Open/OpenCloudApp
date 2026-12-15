@@ -102,8 +102,11 @@ test("matomo : adresse du client, premiere de X-Forwarded-For", () => {
 test("matomo : seules les pages HTML vues sont suivies", () => {
   assert.ok(m.isTrackedPage("/", PAGE));
   assert.ok(m.isTrackedPage("/google/authorize", PAGE), "la page de liaison est suivie");
-  for (const p of ["/_app/immutable/x", "/favicon.png", "/service-worker.js", "/api/state", "/api", "/setup", "/setup/x", "/google/token", "/google/fulfillment"])
+  for (const p of ["/_app/immutable/x", "/api/state", "/api", "/setup", "/setup/x", "/google/token", "/google/fulfillment"])
     assert.ok(!m.isTrackedPage(p, PAGE), p);
+  assert.ok(m.isTrackedPage("/utilisateurs/alice%40exemple.fr", PAGE), "un point dans un parametre (e-mail) ne fait pas ecarter la page");
+  for (const r of ["/favicon.png", "/service-worker.js", "/manifest.webmanifest", "/pwa/[icon].png"]) assert.ok(!m.isTrackedRoute(r), `fichier : ${r}`);
+  assert.ok(m.isTrackedRoute("/utilisateurs/[id]"));
   assert.ok(m.isTrackedPage("/setupx", PAGE), "un prefixe ne vaut que pour un segment entier");
   assert.ok(!m.isTrackedPage("/", { ...PAGE, method: "POST" }));
   assert.ok(!m.isTrackedPage("/", { ...PAGE, status: 404 }));
@@ -122,12 +125,13 @@ test("matomo : envoi (POST, jeton hors de l'adresse), rien hors des pages suivie
   assert.equal(call.init?.method, "POST");
   assert.ok(call.init?.body instanceof URLSearchParams && call.init.body.get("token_auth") === TOKEN);
   assert.ok(!call.init.body.toString().includes("ABC123"), "le chemin reel ne part pas");
+  assert.equal(await m.trackPageView(hit("/utilisateurs/[id]"), "/utilisateurs/alice%40exemple.fr", PAGE, deps), true, "fiche d'un compte ouverte directement : comptee");
   assert.equal(await m.trackPageView(hit("/api/x"), "/api/x", PAGE, deps), false);
   assert.equal(await m.trackPageView(hit(null), "/", PAGE, deps), false, "sans motif de route : rien");
   assert.equal(await m.trackPageView(hit("/"), "/", { ...PAGE, contentType: "application/json" }, deps), false, "reponse qui n'est pas une page : rien");
   assert.equal(await m.trackPageView(hit("/"), "/", PAGE, { ...deps, target: () => null }), false, "plugin inactif : rien");
   assert.equal(await m.trackEvent(hit("/"), { category: m.MATOMO_EVENT_CATEGORY.googleLink, action: m.MATOMO_EVENT_ACTION.linkAllowed }, { ...deps, target: () => null }), false);
-  assert.equal(r.calls.length, 1, "aucun autre envoi");
+  assert.equal(r.calls.length, 2, "aucun autre envoi");
   const failing: typeof fetch = async () => { throw new Error("injoignable"); };
   assert.equal(await m.trackPageView(hit("/"), "/", PAGE, { ...deps, fetch: failing }), false, "une panne ne leve pas");
   assert.equal(await m.trackPageView(hit("/"), "/", PAGE, { ...deps, fetch: recorder(400).fetcher }), false, "refus de Matomo : echec, sans lever");
