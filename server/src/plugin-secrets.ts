@@ -1,5 +1,5 @@
-// Secrets crees par les plugins eux-memes (ex. le secret partage de la connexion externe) : tires au
-// hasard a la premiere demande, gardes dans un fichier a part de la config (droits 600), dans le
+// Secrets des plugins : crees par le plugin lui-meme (ex. le secret partage de la connexion externe),
+// tires au hasard a la premiere demande, ou saisis par l'operateur (setPluginSecret). Gardes dans un fichier a part de la config (droits 600), dans le
 // dossier des donnees. Jamais regeneres : desactiver puis reactiver un plugin garde le meme secret,
 // sinon le site externe qui l'a recu cesserait de fonctionner.
 import { randomBytes } from "node:crypto";
@@ -29,6 +29,16 @@ export function ensurePluginSecret(id: string, dir: string = dataDir()): string 
   writeFileSync(path, JSON.stringify({ ...all, [id]: secret }, null, 2), { mode: 0o600 });
   chmodSync(path, 0o600);
   return secret;
+}
+
+/** Range un secret SAISI par l'operateur (ex. le jeton d'envoi des statistiques), a la place de celui
+ *  garde pour `id`. Meme fichier, memes droits : un secret saisi ne va jamais dans la config, que
+ *  l'ecran des reglages relit et renvoie au navigateur. */
+export function setPluginSecret(id: string, secret: string, dir: string = dataDir()): void {
+  const path = join(dir, FILE);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path, JSON.stringify({ ...readAll(path), [id]: secret }, null, 2), { mode: 0o600 });
+  chmodSync(path, 0o600);
 }
 
 /** Le secret deja garde pour `id`, sans en creer (null si le plugin n'a jamais ete active). */
