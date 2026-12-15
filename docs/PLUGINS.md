@@ -92,7 +92,7 @@ Natures de champ (`SETTING_KIND`, dans `plugin-contract.ts`) :
 | `text` | texte ou adresse | `format` (`TEXT_FORMAT.plain` ou `url`), `maxLength`, `placeholder` |
 | `color` | sélecteur de couleur | valeur `#rrggbb`, vide si non réglée |
 | `image` | téléversement avec aperçu | data: URL PNG, WebP ou SVG, 100 Ko au plus ; `square: true` pour une icône (carrée, 48 px au moins) |
-| `secret` | valeur masquée, à copier | créée et gardée par le plugin, montrée mais jamais saisie ; pour les plugins intégrés aujourd'hui |
+| `secret` | valeur masquée, à copier | créée et gardée par le plugin, montrée mais jamais saisie ; pour les plugins intégrés aujourd'hui. Un secret **saisi** par l'opérateur (un jeton d'API) passe par un champ `text` que `toForm` rend toujours vide, et que `fromForm` range à part (`setPluginSecret`, `server/src/plugin-secrets.ts`) sans le rendre : voir le plugin intégré `matomo` |
 
 Tout champ accepte `hint` (une aide sous le champ) et `under` (la clef d'une case à cocher dont il
 dépend : il n'est actif que si elle est cochée).

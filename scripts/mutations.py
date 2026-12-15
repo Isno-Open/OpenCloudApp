@@ -53,6 +53,18 @@ MUTATIONS = [
     # page d'un panneau de module (2026-12-08 : Soleil et meteo au menu du haut, tous boitiers ensemble)
     ("server/src/module-surfaces.ts", "const isSky = (v: unknown): v is Sky => SKIES.includes(v);", "const isSky = (v: unknown): v is Sky => v !== undefined;"),
     ("server/src/module-surfaces.ts", "...(v.aside === true ? { aside: true } : {}), ", ""),
+    # statistiques Matomo (2026-12-15) : rien sans plugin actif, chemin seul, filtre des pages, jeton a part,
+    # empreinte du jour ; et les APPELS du portail (page vue apres resolve, chaque decision de liaison Google)
+    ("server/src/plugins/matomo.ts", "  if (!enabled) return null;\n", ""),
+    ("server/src/plugins/matomo.ts", "url: `${t.origin ?? hit.url.origin}${hit.url.pathname}`,", "url: `${t.origin ?? hit.url.origin}${hit.url.pathname}${hit.url.search}`,"),
+    ("server/src/plugins/matomo.ts", "  if (!isTrackedPage(hit.url.pathname, res)) return Promise.resolve(false);\n", ""),
+    ("server/src/plugins/matomo.ts", "    if (t) { setPluginSecret(MATOMO_ID, t); token = t; }", "    if (t) { token = t; }"),
+    ("server/src/plugins/matomo.ts", ".update(`${ip}|${ua}|${day}`)", ".update(`${ip}|${ua}`)"),
+    ("web/src/hooks.server.ts", "  trackPage(event, response);", "  void response;"),
+    ("web/src/routes/google/authorize/decide/+server.ts", "return trackedDecision(event, LINK_DECISION.deny, toGoogle(redirectUri, { error: 'access_denied', state }));",
+     "return toGoogle(redirectUri, { error: 'access_denied', state });"),
+    ("web/src/routes/google/authorize/decide/+server.ts", "return trackedDecision(event, LINK_DECISION.allow, toGoogle(redirectUri, { code, state }));", "return toGoogle(redirectUri, { code, state });"),
+    ("web/src/lib/server/audience.ts", "  void trackPageView(hitOf(event),", "  void (hitOf(event),"),
 ]
 
 def tests_pass() -> bool:

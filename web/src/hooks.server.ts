@@ -2,6 +2,7 @@
 // - Tant que le portail n'est pas configure, toute page est renvoyee vers /setup (on laisse passer
 //   /setup, ses API et les fichiers). Lecture de config seule : aucune base requise.
 // - Double authentification EXIGEE (politique du plugin) mais pas encore activee : renvoi vers Compte.
+// - Page vue signalee au plugin « Statistiques Matomo » s'il est actif (cote serveur, sans cookie).
 import { redirect } from '@sveltejs/kit';
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { building } from '$app/env';
@@ -14,6 +15,7 @@ import { loadConfig } from '@opencloudapp/core/config.js';
 import { activeTheme } from '@opencloudapp/core/themes.js';
 import { THEME_MODE, type ThemeMode } from '@opencloudapp/core/plugin-contract.js';
 import { ROUTES, langOfRequest } from '#lib/i18n.ts';
+import { trackPage } from '#lib/server/audience.ts';
 
 // Pages toujours accessibles a un compte qui doit encore activer sa double authentification.
 const TOTP_FREE = new Set<string>([...Object.values(ROUTES.compte), ...Object.values(ROUTES.connexion)]);
@@ -59,5 +61,7 @@ export const handle: Handle = async ({ event, resolve }) => {
       redirect(302, `${ROUTES.compte[event.locals.lang]}?totp=required`);
   }
   const mode = await defaultMode();
-  return resolve(event, { transformPageChunk: ({ html }) => html.replace('%lang%', event.locals.lang).replace('%theme-mode%', mode) });
+  const response = await resolve(event, { transformPageChunk: ({ html }) => html.replace('%lang%', event.locals.lang).replace('%theme-mode%', mode) });
+  trackPage(event, response);   // statistiques (plugin Matomo) : non bloquant, rien si le plugin est inactif
+  return response;
 };

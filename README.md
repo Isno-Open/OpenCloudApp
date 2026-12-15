@@ -92,6 +92,7 @@ Plugins **intégrés** (livrés avec le portail) :
 | `device-volet`, `device-portail` | Appareils | Types d'appareils volet et portail | actifs d'office, même sur une instance déjà configurée |
 | `theme-custom` | Apparence | Thème personnalisé, réglé depuis l'écrou avec un **aperçu en direct** : nom, mode par défaut (sombre, clair, selon le système), fond (bleu nuit, graphite, noir, chaud), couleurs d'accent des modes sombre et clair (les nuances en sont tirées), police, coins, logos des modes sombre et clair, icône | inactif ; activé, il devient le thème du portail |
 | `installable-app` | Application | Application installable (PWA) : manifeste, service worker ; son icône est celle du thème | inactif |
+| `matomo` | Autre | **Statistiques Matomo** : pages vues et parcours de liaison Google envoyés à un Matomo depuis le serveur, sans script ni cookie (voir plus bas) | inactif |
 
 La page Plugins range les plugins **par catégorie**. **Connexion est à choix unique** : activer un
 mode de connexion désactive l'autre ; les comptes existants restent, et l'admin garde toujours sa
@@ -125,6 +126,40 @@ moindre donnée en cache**. L'icône est celle du thème s'il en déclare une (e
 d'onglet, plugin actif ou non, à une adresse qui change avec l'image), sinon l'icône ISNO, dessinée une
 fois dans `web/static/pwa/icon.svg` (PNG produits par `scripts/make-pwa-icons.py`). Un service worker
 ne s'enregistre que sur une origine sûre (https, ou `localhost`).
+
+## Statistiques Matomo
+Plugin `matomo` (inactif par défaut, `server/src/plugins/matomo.ts`). Actif et réglé, le portail
+prévient lui-même un serveur Matomo de ses pages vues, **depuis le serveur** : un POST vers
+`<adresse>matomo.php` (API de suivi), après la réponse et sans la retarder (délai borné, une panne
+journalisée une fois). **Aucun script ni cookie dans le navigateur.**
+
+Réglages de l'écrou (clés rangées dans `pluginSettings.matomo` de la configuration) :
+
+| Clé | Réglage | Règle |
+|---|---|---|
+| `url` | adresse du serveur Matomo | https seulement, ex. `https://matomo.exemple.fr/` |
+| `siteId` | identifiant du site dans Matomo | entier strictement positif |
+| `token` | jeton d'envoi | **secret** : rangé dans `plugin-secrets.json` (droits 600), jamais dans la configuration ni réaffiché ; laisser le champ vide garde le jeton enregistré |
+
+Le jeton est celui d'un utilisateur Matomo qui a le droit d'écriture sur le site : il permet de
+transmettre l'adresse IP du visiteur (`cip`). Il part dans le **corps** du POST (`token_auth`), jamais
+dans l'adresse : un jeton réservé aux requêtes sécurisées est refusé en query string. Il manque un
+réglage, ou le plugin est inactif : rien ne part.
+
+Ce qui est suivi :
+- les **pages HTML vues** (GET, statut sous 400), hors ressources (`/_app`, fichiers), `/api/`,
+  `/setup` et routes appelées par les serveurs de Google (`/google/token`, `/google/fulfillment`). La
+  page de liaison `/google/authorize` est suivie ;
+- les **décisions de la liaison Google**, en événements de catégorie « Liaison Google » : décision
+  acceptée, refusée, changement de compte.
+
+Ce qui part, et rien d'autre : l'adresse de la page réduite à l'origine publique (`publicAppUrl`) et au
+**chemin** (jamais la query string, qui peut porter un code OAuth ou un `state`), le référent réduit de
+même, la langue, le navigateur, l'adresse IP (première de `X-Forwarded-For`) et une empreinte du
+visiteur (`_id`) : sha256 de l'adresse, du navigateur et du jour UTC, tronquée à 16 caractères. Elle
+est stable dans la journée : un identifiant tiré au hasard à chaque requête fait remplacer par Matomo
+celui de la visite à chaque page. **Ni compte, ni e-mail, ni boîtier, ni commande d'appareil** : c'est
+une règle du plugin, écrite en tête de son fichier.
 
 ## Comptes
 **L'écran Utilisateurs est au cœur** : la liste des comptes, le rôle (admin ou utilisateur), le nombre
