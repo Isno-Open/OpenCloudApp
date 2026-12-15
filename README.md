@@ -197,3 +197,7 @@ Le parcours au navigateur (`scripts/e2e-ui.sh`) demande `python3` et Playwright 
 (`pip install playwright && playwright install chromium`).
 
 > Les clés privées, `.env` et les fichiers de base ne sont **jamais** commités (`.gitignore`).
+
+## Licence
+
+MIT, voir [LICENSE](LICENSE). Les greffons sont des modules à part, chacun sous sa propre licence.

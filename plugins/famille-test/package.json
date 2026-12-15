@@ -1,5 +1,6 @@
 {
   "name": "opencloudapp-famille-test",
+  "license": "MIT",
   "private": true,
   "type": "module"
 }

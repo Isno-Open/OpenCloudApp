@@ -1,5 +1,6 @@
 {
   "name": "isno-cloud-supervisor",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {
