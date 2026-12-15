@@ -8,7 +8,7 @@ import { resolveAccountId, plugins } from '#lib/server/auth.ts';
 import { googleHomeReady, validRedirect, makeAuthCode } from '#lib/server/google-oauth.ts';
 import { readBody } from '#lib/server/http.ts';
 import { LINK_DECISION, isLinkPageReturn } from '#lib/google-link.ts';
-import { logoutCookies } from '@opencloudapp/core/auth-provider.js';
+import { logoutCookies, externalLogoutUrl } from '@opencloudapp/core/auth-provider.js';
 
 /** Redirige (303) vers Google avec un parametre (code ou error), en conservant l'etat. */
 function toGoogle(redirectUri: string, params: Record<string, string>): Response {
@@ -29,6 +29,7 @@ export const POST: RequestHandler = async ({ request }) => {
     const back = String(b.back ?? '');
     if (!isLinkPageReturn(back)) throw error(400, 'Retour invalide.');
     await plugins();
+    if (externalLogoutUrl() !== null) throw error(400, 'Changement de compte indisponible : déconnexion par le site externe.');
     const headers = new Headers({ location: back });
     for (const c of logoutCookies()) headers.append('Set-Cookie', c);
     return new Response(null, { status: 303, headers });

@@ -2,6 +2,7 @@
   // Ecran de consentement : « Autoriser Google Home a piloter vos volets/portails ? ». Textes bilingues
   // en local (page isolee, atteinte depuis l'app Google Home), gabarit sans barre comme la connexion.
   import BareLayout from '#lib/components/layout/BareLayout.svelte';
+  import Brand from '#lib/components/layout/Brand.svelte';
   import { ROUTES, LANG, LOGIN_PARAM, type Lang } from '#lib/i18n.ts';
   import { LINK_DECISION } from '#lib/google-link.ts';
   import type { PageProps } from './$types';
@@ -43,16 +44,15 @@
 
 <BareLayout title={tt.title} lang={data.lang} portalName={data.shell.portalName} theme={data.shell.theme} app={data.shell.app}>
   <section class="gh-consent">
-    <header class="brand">
-      {#if data.shell.theme.logo}<img src={data.shell.theme.logo.src} alt={data.shell.theme.logo.alt} />{/if}
-      <span>{data.shell.portalName}</span>
-    </header>
+    <!-- marque du service exigee par Google : le meme composant que la barre et la connexion -->
+    <header class="brand"><Brand shell={data.shell} withWaves /></header>
     <h1>{tt.title}</h1>
     <p class="statement">{tt.statement}</p>
     {#if data.account}
       <p class="note">{tt.shared}</p>
       <div class="who">
         <span>{tt.account(data.account)}</span>
+        {#if data.canSwitch}
         <form method="POST" action="/google/authorize/decide">
           <input type="hidden" name="redirect_uri" value={data.redirectUri} />
           <input type="hidden" name="state" value={data.state} />
@@ -60,6 +60,7 @@
           <input type="hidden" name="decision" value={LINK_DECISION.switchAccount} />
           <button type="submit" class="link">{tt.switchAccount}</button>
         </form>
+        {/if}
       </div>
       <div class="row">
         <form method="POST" action="/google/authorize/decide">
@@ -95,7 +96,6 @@
   .gh-consent { max-width: 26rem; margin: 2rem auto; display: flex; flex-direction: column; gap: 1rem; }
   .gh-consent h1 { font-size: 1.3rem; margin: 0; }
   .brand { display: flex; align-items: center; gap: .6rem; font-weight: 600; }
-  .brand img { height: 2.2rem; width: auto; }
   .statement { font-size: 1.05rem; line-height: 1.5; font-weight: 600; margin: 0; }
   .who { display: flex; align-items: center; justify-content: space-between; gap: .8rem; font-size: .9rem; }
   .who form { margin: 0; }
