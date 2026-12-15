@@ -22,8 +22,8 @@ const { MATOMO_SETTING: K } = m;
 const source = (rel: string): string => readFileSync(new URL(`../${rel}`, `file://${process.cwd()}/`), "utf8");
 
 const TARGET = { endpoint: "https://stats.exemple.fr/matomo.php", siteId: 8, token: TOKEN, origin: "https://app.exemple.fr" };
-const hit = (path: string, extra: Partial<{ referer: string | null; ua: string; ip: string }> = {}) => ({
-  url: new URL(`http://interne:3000${path}`), referer: extra.referer ?? null, ua: extra.ua ?? "Mozilla/5.0", lang: "fr-FR,fr;q=0.9", ip: extra.ip ?? "203.0.113.7",
+const hit = <R extends string | null>(route: R, extra: Partial<{ referer: string | null; ua: string; ip: string }> = {}) => ({
+  origin: "http://interne:3000", route, referer: extra.referer ?? null, ua: extra.ua ?? "Mozilla/5.0", lang: "fr-FR,fr;q=0.9", ip: extra.ip ?? "203.0.113.7",
 });
 const PAGE = { method: "GET", status: 200, contentType: "text/html; charset=utf-8" };
 const DAY = new Date("2026-12-15T10:00:00Z");
@@ -66,9 +66,9 @@ test("matomo : jeton saisi range a part, jamais dans la config ni reaffiche", ()
   for (const f of s.fields) assert.ok(Object.values(K).some((k) => k === f.key), `champ hors vocabulaire : ${f.key}`);
 });
 
-test("matomo : corps du POST (chemin seul, jeton dans le corps, empreinte stable du jour)", () => {
-  const b = m.matomoBody(TARGET, hit("/google/authorize?code=SECRET&state=XYZ", { referer: "https://accounts.google.com/o/oauth2?client_id=1&state=XYZ" }), null, DAY, "r1");
-  assert.equal(b.get("url"), "https://app.exemple.fr/google/authorize", "origine publique + chemin, sans query string");
+test("matomo : corps du POST (motif de route, jeton dans le corps, empreinte stable du jour)", () => {
+  const b = m.matomoBody(TARGET, hit("/google/authorize", { referer: "https://accounts.google.com/o/oauth2?client_id=1&state=XYZ" }), null, DAY, "r1");
+  assert.equal(b.get("url"), "https://app.exemple.fr/google/authorize", "origine publique + motif de route");
   assert.equal(b.get("urlref"), "https://accounts.google.com/o/oauth2", "referent reduit de meme");
   assert.ok(!b.toString().includes("SECRET") && !b.toString().includes("XYZ"));
   assert.equal(b.get("token_auth"), TOKEN);
@@ -83,7 +83,11 @@ test("matomo : corps du POST (chemin seul, jeton dans le corps, empreinte stable
   assert.notEqual(m.matomoBody(TARGET, hit("/"), null, new Date("2026-12-16T00:00:00Z"), "r").get("_id"), id, "autre jour");
   assert.notEqual(m.matomoBody(TARGET, hit("/", { ip: "203.0.113.8" }), null, DAY, "r").get("_id"), id, "autre adresse");
   assert.notEqual(m.matomoBody(TARGET, hit("/", { ua: "curl/8" }), null, DAY, "r").get("_id"), id, "autre navigateur");
-  assert.equal(m.matomoBody({ ...TARGET, origin: null }, hit("/x?y=1"), null, DAY, "r").get("url"), "http://interne:3000/x", "sans adresse publique : celle de la requete");
+  assert.equal(m.matomoBody({ ...TARGET, origin: null }, hit("/x"), null, DAY, "r").get("url"), "http://interne:3000/x", "sans adresse publique : celle de la requete");
+  const box = m.matomoBody(TARGET, hit("/boitier/[id]", { referer: "https://app.exemple.fr/utilisateurs/a%40b.fr" }), null, DAY, "r");
+  assert.equal(box.get("url"), "https://app.exemple.fr/boitier/[id]", "segment variable : le motif, jamais l'identifiant");
+  assert.equal(box.get("urlref"), null, "referent du portail : ne part pas (il porterait un compte ou un boitier)");
+  assert.equal(m.matomoBody(TARGET, hit("/", { referer: "http://interne:3000/boitier/ABC" }), null, DAY, "r").get("urlref"), null, "ni par l'origine de la requete");
   const ev = m.matomoBody(TARGET, hit("/google/authorize/decide"), { category: m.MATOMO_EVENT_CATEGORY.googleLink, action: m.MATOMO_EVENT_ACTION.linkDenied }, DAY, "r");
   assert.deepEqual([ev.get("e_c"), ev.get("e_a")], [m.MATOMO_EVENT_CATEGORY.googleLink, m.MATOMO_EVENT_ACTION.linkDenied]);
 });
@@ -111,19 +115,33 @@ test("matomo : seules les pages HTML vues sont suivies", () => {
 test("matomo : envoi (POST, jeton hors de l'adresse), rien hors des pages suivies ou sans cible", async () => {
   const r = recorder();
   const deps = { target: () => TARGET, fetch: r.fetcher, now: () => DAY };
-  assert.equal(await m.trackPageView(hit("/?code=1"), PAGE, deps), true);
+  assert.equal(await m.trackPageView(hit("/boitier/[id]"), "/boitier/ABC123", PAGE, deps), true);
   assert.equal(r.calls.length, 1);
   const call = r.calls[0]!;
   assert.equal(call.url, TARGET.endpoint);
   assert.equal(call.init?.method, "POST");
   assert.ok(call.init?.body instanceof URLSearchParams && call.init.body.get("token_auth") === TOKEN);
-  assert.equal(await m.trackPageView(hit("/api/x"), PAGE, deps), false);
-  assert.equal(await m.trackPageView(hit("/"), PAGE, { ...deps, target: () => null }), false, "plugin inactif : rien");
+  assert.ok(!call.init.body.toString().includes("ABC123"), "le chemin reel ne part pas");
+  assert.equal(await m.trackPageView(hit("/api/x"), "/api/x", PAGE, deps), false);
+  assert.equal(await m.trackPageView(hit(null), "/", PAGE, deps), false, "sans motif de route : rien");
+  assert.equal(await m.trackPageView(hit("/"), "/", { ...PAGE, contentType: "application/json" }, deps), false, "reponse qui n'est pas une page : rien");
+  assert.equal(await m.trackPageView(hit("/"), "/", PAGE, { ...deps, target: () => null }), false, "plugin inactif : rien");
   assert.equal(await m.trackEvent(hit("/"), { category: m.MATOMO_EVENT_CATEGORY.googleLink, action: m.MATOMO_EVENT_ACTION.linkAllowed }, { ...deps, target: () => null }), false);
   assert.equal(r.calls.length, 1, "aucun autre envoi");
   const failing: typeof fetch = async () => { throw new Error("injoignable"); };
-  assert.equal(await m.trackPageView(hit("/"), PAGE, { ...deps, fetch: failing }), false, "une panne ne leve pas");
-  assert.equal(await m.trackPageView(hit("/"), PAGE, { ...deps, fetch: recorder(400).fetcher }), false, "refus de Matomo : echec, sans lever");
+  assert.equal(await m.trackPageView(hit("/"), "/", PAGE, { ...deps, fetch: failing }), false, "une panne ne leve pas");
+  assert.equal(await m.trackPageView(hit("/"), "/", PAGE, { ...deps, fetch: recorder(400).fetcher }), false, "refus de Matomo : echec, sans lever");
+});
+
+test("matomo : navigation cote client, seul un motif de route accepte", async () => {
+  const r = recorder();
+  const deps = { target: () => TARGET, fetch: r.fetcher, now: () => DAY };
+  assert.equal(await m.trackNavigation(hit("/utilisateurs/[id]"), deps), true);
+  assert.equal(new URLSearchParams(String(r.calls[0]?.init?.body)).get("url"), "https://app.exemple.fr/utilisateurs/[id]");
+  for (const bad of ["/utilisateurs/a@b.fr", "/boitier/x?y=1", "boitier", "/api/state", "/setup", "/google/token", "/x/../y", "/" + "a".repeat(300), ""])
+    assert.equal(await m.trackNavigation(hit(bad), deps), false, bad);
+  assert.equal(r.calls.length, 1);
+  assert.equal(await m.trackNavigation(hit("/"), { ...deps, target: () => null }), false, "plugin inactif : rien");
 });
 
 test("matomo : aucune cible tant que le plugin n'est pas active, puis celle des reglages", async () => {
@@ -139,7 +157,9 @@ test("matomo : le portail signale chaque page vue apres resolve", () => {
   assert.ok(at > 0, "la reponse est gardee pour etre examinee");
   assert.match(hooks.slice(at), /^\s*trackPage\(event, response\);/m, "trackPage(event, response) apres resolve");
   const audience = source("web/src/lib/server/audience.ts");
-  assert.match(audience, /void trackPageView\(hitOf\(event\), \{ method: event\.request\.method, status: response\.status, contentType: response\.headers\.get\('content-type'\) \}\);/);
+  assert.match(audience, /route: string \| null = event\.route\.id\)/, "le motif de la route, jamais le chemin reel");
+  assert.match(audience, /void trackNavigation\(hitOf\(event, route\)\);/);
+  assert.match(audience, /void trackPageView\(hitOf\(event\), event\.url\.pathname, \{ method: event\.request\.method, status: response\.status, contentType: response\.headers\.get\('content-type'\) \}\);/);
   assert.match(audience, /void trackEvent\(hitOf\(event\), \{ category: MATOMO_EVENT_CATEGORY\.googleLink, action: LINK_DECISION_EVENT\[decision\] \}\);/);
 });
 
@@ -148,4 +168,15 @@ test("matomo : chaque decision de liaison Google est signalee", () => {
   assert.ok(keys.length >= 3, "decisions lues dans LINK_DECISION");
   const decide = source("web/src/routes/google/authorize/decide/+server.ts");
   for (const k of keys) assert.ok(decide.includes(`return trackedDecision(event, LINK_DECISION.${k}, `), `decision ${k} non signalee`);
+});
+
+test("matomo : les navigations cote client sont signalees, si le plugin enverrait", () => {
+  const layout = source("web/src/routes/+layout.svelte");
+  assert.match(layout, /afterNavigate\(\(\{ type, to \}\) => \{/);
+  assert.match(layout, /if \(!data\.audience \|\| type === SERVER_COUNTED_NAVIGATION \|\| !route\) return;/);
+  assert.match(layout, /navigator\.sendBeacon\(AUDIENCE_PATH, JSON\.stringify\(\{ \[AUDIENCE_ROUTE_FIELD\]: route \}\)\);/);
+  assert.match(source("web/src/routes/+layout.server.ts"), /audience: isConfigured\(\) && matomoActive\(\)/);
+  const endpoint = source("web/src/routes/api/audience/+server.ts");
+  assert.match(endpoint, /if \(route !== null\) trackClientNavigation\(event, route\);/);
+  assert.match(source("web/src/lib/audience.ts"), /export const AUDIENCE_PATH = '\/api\/audience';/, "l'endpoint du signal est sous /api (jamais compte comme page)");
 });

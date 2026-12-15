@@ -4,6 +4,7 @@ import type { LayoutServerLoad } from './$types';
 import { isConfigured, loadConfig } from '@opencloudapp/core/config.js';
 import { theme, themeCss, themeFontsHref, activeTheme } from '@opencloudapp/core/themes.js';
 import { hasCapability, CAPABILITY } from '@opencloudapp/core/plugins.js';
+import { matomoActive } from '@opencloudapp/core/plugins/matomo.js';
 import { currentAccount, plugins } from '#lib/server/auth.ts';
 import { portalName, portalNameIsCustom } from '#lib/server/portal.ts';
 import { navItems, adminNavItems } from '#lib/i18n.ts';
@@ -46,5 +47,6 @@ export const load: LayoutServerLoad = async ({ request, locals }) => {
     theme: await shellTheme(lang),
     app: await shellApp(),
   };
-  return { lang, shell };
+  // statistiques : le gabarit ne signale les navigations cote client que si le plugin Matomo enverrait
+  return { lang, shell, audience: isConfigured() && matomoActive() };
 };

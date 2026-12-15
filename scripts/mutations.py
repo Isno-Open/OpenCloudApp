@@ -53,11 +53,16 @@ MUTATIONS = [
     # page d'un panneau de module (2026-12-08 : Soleil et meteo au menu du haut, tous boitiers ensemble)
     ("server/src/module-surfaces.ts", "const isSky = (v: unknown): v is Sky => SKIES.includes(v);", "const isSky = (v: unknown): v is Sky => v !== undefined;"),
     ("server/src/module-surfaces.ts", "...(v.aside === true ? { aside: true } : {}), ", ""),
-    # statistiques Matomo (2026-12-15) : rien sans plugin actif, chemin seul, filtre des pages, jeton a part,
-    # empreinte du jour ; et les APPELS du portail (page vue apres resolve, chaque decision de liaison Google)
+    # statistiques Matomo (2026-12-15) : rien sans plugin actif, referent du portail retire, filtre des pages et
+    # des motifs de route, jeton a part, empreinte du jour ; et les APPELS du portail (page vue apres resolve,
+    # motif de route et non chemin, navigation cote client, chaque decision de liaison Google)
     ("server/src/plugins/matomo.ts", "  if (!enabled) return null;\n", ""),
-    ("server/src/plugins/matomo.ts", "url: `${t.origin ?? hit.url.origin}${hit.url.pathname}`,", "url: `${t.origin ?? hit.url.origin}${hit.url.pathname}${hit.url.search}`,"),
-    ("server/src/plugins/matomo.ts", "  if (!isTrackedPage(hit.url.pathname, res)) return Promise.resolve(false);\n", ""),
+    ("server/src/plugins/matomo.ts", "if (ref && !samePortal(ref, t.origin, hit.origin)) b.set", "if (ref) b.set"),
+    ("server/src/plugins/matomo.ts", "if (!isTrackedPage(path, res) || ", "if ("),
+    ("server/src/plugins/matomo.ts", "  if (!isTrackedRoute(hit.route)) return Promise.resolve(false);\n", ""),
+    ("web/src/lib/server/audience.ts", "route: string | null = event.route.id)", "route: string | null = event.url.pathname)"),
+    ("web/src/routes/+layout.svelte", "    navigator.sendBeacon(AUDIENCE_PATH,", "    void (AUDIENCE_PATH,"),
+    ("web/src/routes/api/audience/+server.ts", "  if (route !== null) trackClientNavigation(event, route);\n", ""),
     ("server/src/plugins/matomo.ts", "    if (t) { setPluginSecret(MATOMO_ID, t); token = t; }", "    if (t) { token = t; }"),
     ("server/src/plugins/matomo.ts", ".update(`${ip}|${ua}|${day}`)", ".update(`${ip}|${ua}`)"),
     ("web/src/hooks.server.ts", "  trackPage(event, response);", "  void response;"),

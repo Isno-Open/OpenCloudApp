@@ -150,12 +150,17 @@ Ce qui est suivi :
 - les **pages HTML vues** (GET, statut sous 400), hors ressources (`/_app`, fichiers), `/api/`,
   `/setup` et routes appelées par les serveurs de Google (`/google/token`, `/google/fulfillment`). La
   page de liaison `/google/authorize` est suivie ;
+- les **navigations côté client** : le routeur de SvelteKit change de page sans redemander de HTML.
+  Plugin actif, le gabarit signale chaque navigation (pas le chargement, déjà compté, ni un survol) à
+  `/api/audience` par `navigator.sendBeacon`, avec le seul motif de la route ; le serveur le vérifie et
+  le fait suivre. Plugin inactif, rien n'est signalé ;
 - les **décisions de la liaison Google**, en événements de catégorie « Liaison Google » : décision
   acceptée, refusée, changement de compte.
 
 Ce qui part, et rien d'autre : l'adresse de la page réduite à l'origine publique (`publicAppUrl`) et au
-**chemin** (jamais la query string, qui peut porter un code OAuth ou un `state`), le référent réduit de
-même, la langue, le navigateur, l'adresse IP (première de `X-Forwarded-For`) et une empreinte du
+**motif de sa route** (`/boitier/[id]`, jamais l'identifiant du boîtier ou l'e-mail d'un compte, ni la
+query string, qui peut porter un code OAuth ou un `state`), le référent s'il vient d'un autre site
+(réduit à origine et chemin ; celui du portail lui-même ne part pas), la langue, le navigateur, l'adresse IP (première de `X-Forwarded-For`) et une empreinte du
 visiteur (`_id`) : sha256 de l'adresse, du navigateur et du jour UTC, tronquée à 16 caractères. Elle
 est stable dans la journée : un identifiant tiré au hasard à chaque requête fait remplacer par Matomo
 celui de la visite à chaque page. **Ni compte, ni e-mail, ni boîtier, ni commande d'appareil** : c'est

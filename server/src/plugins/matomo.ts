@@ -9,8 +9,11 @@
 // seule : le jeton passe donc par un champ texte que toForm rend toujours vide.
 //
 // REGLE DU PLUGIN : il ne part chez Matomo QUE
-// - l'adresse d'une page vue, reduite a l'origine publique et au CHEMIN (jamais la query string, qui peut
-//   porter un code OAuth, un `state`, un jeton), son referent reduit de meme, la langue et le navigateur ;
+// - l'adresse d'une page vue, reduite a l'origine publique et au MOTIF DE SA ROUTE (`/boitier/[id]`, jamais
+//   `/boitier/<identifiant>` : un segment variable porte un boitier, un compte, un e-mail ; et jamais la
+//   query string, qui peut porter un code OAuth, un `state`, un jeton), son referent s'il vient d'un AUTRE
+//   site (reduit a origine + chemin ; un referent du portail lui-meme porterait les memes segments), la
+//   langue et le navigateur ;
 // - les evenements du parcours de liaison Google (MATOMO_EVENT) ;
 // - l'adresse IP du visiteur (cip), que Matomo anonymise selon ses propres reglages, et une empreinte du
 //   jour (visitorId) qui ne se recalcule pas sans l'adresse et le navigateur.
@@ -107,7 +110,7 @@ export const MATOMO_SETTINGS: PluginSettings = {
 
 // ── Ce qui est suivi ──
 
-/** Chemins jamais suivis : ressources du portail, API, installation, et routes appelees par les serveurs
+/** Chemins (et motifs de route) jamais suivis : ressources du portail, API, installation, et routes appelees par les serveurs
  *  de Google (jetons, fulfillment), qui ne sont pas des visites. La page de liaison /google/authorize,
  *  elle, est une page vue. */
 export const UNTRACKED_PATHS: readonly string[] = ["/_app", "/api", "/setup", "/google/token", "/google/fulfillment"];
@@ -118,14 +121,24 @@ const ERROR_STATUS = 400;
 /** La reponse, telle que le filtre la regarde. */
 export type PageResponse = { method: string; status: number; contentType: string | null };
 
-/** Fonction pure : cette reponse est-elle une page vue ? GET, HTML, sans erreur, hors fichiers (chemin
- *  avec un point) et hors UNTRACKED_PATHS (le chemin lui-meme ou ce qui est dessous). */
+/** Fonction pure : ce chemin est-il hors des fichiers (un point) et de UNTRACKED_PATHS (le chemin
+ *  lui-meme ou ce qui est dessous) ? */
+const outsideUntracked = (path: string): boolean =>
+  !path.includes(".") && !UNTRACKED_PATHS.some((p) => path === p || path.startsWith(`${p}/`));
+
+/** Fonction pure : cette reponse est-elle une page vue ? GET, HTML, sans erreur, hors fichiers et hors
+ *  UNTRACKED_PATHS. `path` : le chemin reel de la requete. */
 export function isTrackedPage(path: string, res: PageResponse): boolean {
   if (res.method !== GET || res.status >= ERROR_STATUS) return false;
   if (!(res.contentType ?? "").toLowerCase().startsWith(HTML_TYPE)) return false;
-  if (path.includes(".")) return false;
-  return !UNTRACKED_PATHS.some((p) => path === p || path.startsWith(`${p}/`));
+  return outsideUntracked(path);
 }
+
+/** Motif de route SvelteKit (`/boitier/[id]`) : des segments, rien d'autre, borne. */
+const ROUTE_RE = /^\/[A-Za-z0-9_\-\/\[\]]{0,200}$/;
+/** Fonction pure : ce motif de route peut-il partir ? De la bonne forme, et hors UNTRACKED_PATHS. Un motif
+ *  venu du navigateur (navigation cote client) passe par ici : rien d'autre qu'un motif n'est accepte. */
+export const isTrackedRoute = (route: string | null): route is string => route !== null && ROUTE_RE.test(route) && outsideUntracked(route);
 
 /** Evenements suivis : une categorie, et les actions qu'elle connait. Rien d'autre ne part en evenement. */
 export const MATOMO_EVENT_CATEGORY = { googleLink: "Liaison Google" } as const;
@@ -138,8 +151,9 @@ export const MATOMO_EVENT_ACTION = {
 export type MatomoEventAction = (typeof MATOMO_EVENT_ACTION)[keyof typeof MATOMO_EVENT_ACTION];
 export type MatomoEvent = { category: MatomoEventCategory; action: MatomoEventAction };
 
-/** Ce que le portail sait d'une requete, et seulement cela (voir la regle en tete). */
-export type MatomoHit = { url: URL; referer: string | null; ua: string; lang: string; ip: string };
+/** Ce que le portail sait d'une requete, et seulement cela (voir la regle en tete). `origin` : celle de
+ *  la requete (repli sans adresse publique) ; `route` : le MOTIF de la route, jamais le chemin reel. */
+export type MatomoHit = { origin: string; route: string | null; referer: string | null; ua: string; lang: string; ip: string };
 
 /** Ou et comment envoyer : null tant que le plugin n'est pas actif ou que ses reglages sont incomplets. */
 export type MatomoTarget = { endpoint: string; siteId: number; token: string; origin: string | null };
@@ -155,11 +169,15 @@ export function matomoTarget(): MatomoTarget | null {
   return { endpoint: `${s.url}${TRACKER_PATH}`, siteId: s.siteId, token: t, origin: originOf(cfg?.publicAppUrl ?? "") };
 }
 
+/** Le referent vient-il du portail lui-meme ? Alors il ne part pas : son chemin porterait les segments
+ *  variables (boitier, compte) que le motif de route retire de l'adresse. */
+const samePortal = (ref: string, ...origins: readonly (string | null)[]): boolean => origins.some((o) => o !== null && originOf(ref) === o);
+
 /** Origine d'une adresse, ou null si elle n'en est pas une. */
 function originOf(u: string): string | null {
   try { return new URL(u).origin; } catch { return null; }
 }
-/** Une adresse reduite a son origine et son chemin : ni query string, ni ancre, ni identifiants. */
+/** Une adresse reduite a son origine et son chemin : ni query string, ni ancre, ni identifiants de connexion. */
 export function originAndPath(u: string): string | null {
   try { const x = new URL(u); return `${x.origin}${x.pathname}`; } catch { return null; }
 }
@@ -182,14 +200,14 @@ export function visitorId(ip: string, ua: string, now: Date): string {
 
 /** Fonction pure : le corps du POST pour une page vue (sans `event`) ou un evenement. Le jeton est dans
  *  le CORPS, jamais dans l'adresse : un jeton « requetes securisees seulement » en query est refuse. */
-export function matomoBody(t: MatomoTarget, hit: MatomoHit, event: MatomoEvent | null, now: Date, rand: string): URLSearchParams {
+export function matomoBody(t: MatomoTarget, hit: MatomoHit & { route: string }, event: MatomoEvent | null, now: Date, rand: string): URLSearchParams {
   const b = new URLSearchParams({
     idsite: String(t.siteId), rec: "1", apiv: "1", send_image: "0",
-    url: `${t.origin ?? hit.url.origin}${hit.url.pathname}`,
+    url: `${t.origin ?? hit.origin}${hit.route}`,
     _id: visitorId(hit.ip, hit.ua, now), rand,
   });
   const ref = hit.referer ? originAndPath(hit.referer) : null;
-  if (ref) b.set("urlref", ref);
+  if (ref && !samePortal(ref, t.origin, hit.origin)) b.set("urlref", ref);
   if (hit.ua) b.set("ua", hit.ua.slice(0, UA_MAX));
   if (hit.lang) b.set("lang", hit.lang.slice(0, LANG_MAX));
   if (event) { b.set("e_c", event.category); b.set("e_a", event.action); }
@@ -207,12 +225,14 @@ let failing = false;   // une panne se journalise une fois, pas a chaque page
  *  l'attend pas. L'erreur journalisee ne contient pas le jeton (il n'est que dans le corps). */
 async function send(hit: MatomoHit, event: MatomoEvent | null, deps: MatomoDeps): Promise<boolean> {
   try {
+    const { route } = hit;
+    if (route === null) return false;   // sans motif de route, pas d'adresse a envoyer
     const t = deps.target();
     if (!t) return false;
     const r = await deps.fetch(t.endpoint, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: matomoBody(t, hit, event, deps.now(), randomBytes(6).toString("hex")),
+      body: matomoBody(t, { ...hit, route }, event, deps.now(), randomBytes(6).toString("hex")),
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -225,12 +245,20 @@ async function send(hit: MatomoHit, event: MatomoEvent | null, deps: MatomoDeps)
   }
 }
 
-/** Une page vue, si la reponse en est une (isTrackedPage). Non bloquant : a appeler sans attendre. Rend
- *  vrai si un coup est parti (pour les essais). */
-export function trackPageView(hit: MatomoHit, res: PageResponse, deps: MatomoDeps = DEFAULT_DEPS): Promise<boolean> {
-  if (!isTrackedPage(hit.url.pathname, res)) return Promise.resolve(false);
+/** Une page vue, si la reponse en est une (isTrackedPage, sur le chemin reel `path`) et que sa route peut
+ *  partir. Non bloquant : a appeler sans attendre. Rend vrai si un coup est parti (pour les essais). */
+export function trackPageView(hit: MatomoHit, path: string, res: PageResponse, deps: MatomoDeps = DEFAULT_DEPS): Promise<boolean> {
+  if (!isTrackedPage(path, res) || !isTrackedRoute(hit.route)) return Promise.resolve(false);
   return send(hit, null, deps);
 }
+/** Une page vue par navigation COTE CLIENT (le routeur de SvelteKit ne redemande pas de HTML) : le
+ *  navigateur ne donne que le motif de la route, verifie ici. Non bloquant. */
+export function trackNavigation(hit: MatomoHit, deps: MatomoDeps = DEFAULT_DEPS): Promise<boolean> {
+  if (!isTrackedRoute(hit.route)) return Promise.resolve(false);
+  return send(hit, null, deps);
+}
+/** Le plugin enverrait-il ? (Le gabarit ne branche le signal des navigations cote client que dans ce cas.) */
+export const matomoActive = (): boolean => matomoTarget() !== null;
 /** Un evenement (MATOMO_EVENT_CATEGORY, MATOMO_EVENT_ACTION). Non bloquant, comme trackPageView. */
 export function trackEvent(hit: MatomoHit, event: MatomoEvent, deps: MatomoDeps = DEFAULT_DEPS): Promise<boolean> {
   return send(hit, event, deps);
