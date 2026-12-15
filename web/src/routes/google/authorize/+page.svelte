@@ -3,28 +3,39 @@
   // en local (page isolee, atteinte depuis l'app Google Home), gabarit sans barre comme la connexion.
   import BareLayout from '#lib/components/layout/BareLayout.svelte';
   import { ROUTES, LANG, LOGIN_PARAM, type Lang } from '#lib/i18n.ts';
+  import { LINK_DECISION } from '#lib/google-link.ts';
   import type { PageProps } from './$types';
   const { data }: PageProps = $props();
   const lang = $derived<Lang>(data.lang === LANG.en ? LANG.en : LANG.fr);
 
+  // Textes imposes par Google (politique « Google Device Control Authorization Page ») : la liaison se
+  // fait avec GOOGLE, jamais « Google Home » ni « Google Assistant », et la page porte la phrase
+  // d'autorisation ci-dessous mot pour mot (exigee par la revue de certification du 15/12/2026).
   const T = {
     fr: {
-      title: 'Lier Google Home',
-      ask: (acc: string) => `Autoriser Google Home à voir et piloter les volets et portails du compte ${acc} ?`,
-      note: 'Vous pourrez retirer cet accès à tout moment depuis l’app Google Home.',
-      allow: 'Autoriser', deny: 'Refuser',
-      needLogin: 'Connectez-vous à votre compte ISNO : vous reviendrez ensuite ici pour autoriser Google Home.',
+      title: 'Utiliser vos appareils avec Google',
+      statement: 'En vous connectant, vous autorisez Google à piloter vos appareils.',
+      account: (acc: string) => `Compte : ${acc}`,
+      switchAccount: 'Changer de compte',
+      shared: 'Google pourra voir vos volets et portails, leur état, et les commander. Vous pourrez retirer cet accès à tout moment depuis l’application Google Home.',
+      allow: 'Accepter et lier', deny: 'Annuler',
+      needLogin: 'Connectez-vous à votre compte pour lier vos appareils à Google.',
       login: 'Se connecter',
+      privacy: 'Règles de confidentialité de Google',
     },
     en: {
-      title: 'Link Google Home',
-      ask: (acc: string) => `Allow Google Home to see and control the shutters and gates of account ${acc}?`,
-      note: 'You can remove this access at any time from the Google Home app.',
-      allow: 'Allow', deny: 'Deny',
-      needLogin: 'Sign in to your ISNO account: you will then come back here to allow Google Home.',
+      title: 'Use your devices with Google',
+      statement: 'By signing in, you are authorizing Google to control your devices.',
+      account: (acc: string) => `Account: ${acc}`,
+      switchAccount: 'Switch account',
+      shared: 'Google will be able to see your shutters and gates, their state, and control them. You can remove this access at any time from the Google Home app.',
+      allow: 'Agree and link', deny: 'Cancel',
+      needLogin: 'Sign in to your account to link your devices with Google.',
       login: 'Sign in',
+      privacy: 'Google Privacy Policy',
     },
   };
+  const GOOGLE_PRIVACY_URL = 'https://policies.google.com/privacy';
   const tt = $derived(lang === LANG.en ? T.en : T.fr);
   // connexion puis retour ici ; aucune langue imposee : le site de connexion prend celle du navigateur
   const loginHref = $derived(`${ROUTES.connexion[lang]}?${new URLSearchParams({ [LOGIN_PARAM.back]: data.back, [LOGIN_PARAM.anyLang]: '1' })}`);
@@ -32,35 +43,65 @@
 
 <BareLayout title={tt.title} lang={data.lang} portalName={data.shell.portalName} theme={data.shell.theme} app={data.shell.app}>
   <section class="gh-consent">
+    <header class="brand">
+      {#if data.shell.theme.logo}<img src={data.shell.theme.logo.src} alt={data.shell.theme.logo.alt} />{/if}
+      <span>{data.shell.portalName}</span>
+    </header>
     <h1>{tt.title}</h1>
+    <p class="statement">{tt.statement}</p>
     {#if data.account}
-      <p class="ask">{tt.ask(data.account)}</p>
-      <p class="note">{tt.note}</p>
+      <p class="note">{tt.shared}</p>
+      <div class="who">
+        <span>{tt.account(data.account)}</span>
+        <form method="POST" action="/google/authorize/decide">
+          <input type="hidden" name="redirect_uri" value={data.redirectUri} />
+          <input type="hidden" name="state" value={data.state} />
+          <input type="hidden" name="back" value={data.back} />
+          <input type="hidden" name="decision" value={LINK_DECISION.switchAccount} />
+          <button type="submit" class="link">{tt.switchAccount}</button>
+        </form>
+      </div>
       <div class="row">
         <form method="POST" action="/google/authorize/decide">
           <input type="hidden" name="redirect_uri" value={data.redirectUri} />
           <input type="hidden" name="state" value={data.state} />
-          <input type="hidden" name="decision" value="deny" />
+          <input type="hidden" name="decision" value={LINK_DECISION.deny} />
           <button type="submit" class="ghost">{tt.deny}</button>
         </form>
         <form method="POST" action="/google/authorize/decide">
           <input type="hidden" name="redirect_uri" value={data.redirectUri} />
           <input type="hidden" name="state" value={data.state} />
-          <input type="hidden" name="decision" value="allow" />
+          <input type="hidden" name="decision" value={LINK_DECISION.allow} />
           <button type="submit" class="primary">{tt.allow}</button>
         </form>
       </div>
     {:else}
-      <p class="ask">{tt.needLogin}</p>
-      <a class="primary" href={loginHref}>{tt.login}</a>
+      <p class="note">{tt.needLogin}</p>
+      <div class="row">
+        <form method="POST" action="/google/authorize/decide">
+          <input type="hidden" name="redirect_uri" value={data.redirectUri} />
+          <input type="hidden" name="state" value={data.state} />
+          <input type="hidden" name="decision" value={LINK_DECISION.deny} />
+          <button type="submit" class="ghost">{tt.deny}</button>
+        </form>
+        <a class="primary" href={loginHref}>{tt.login}</a>
+      </div>
     {/if}
+    <p class="legal"><a href={GOOGLE_PRIVACY_URL} target="_blank" rel="noopener">{tt.privacy}</a></p>
   </section>
 </BareLayout>
 
 <style>
   .gh-consent { max-width: 26rem; margin: 2rem auto; display: flex; flex-direction: column; gap: 1rem; }
   .gh-consent h1 { font-size: 1.3rem; margin: 0; }
-  .ask { font-size: 1rem; line-height: 1.5; }
+  .brand { display: flex; align-items: center; gap: .6rem; font-weight: 600; }
+  .brand img { height: 2.2rem; width: auto; }
+  .statement { font-size: 1.05rem; line-height: 1.5; font-weight: 600; margin: 0; }
+  .who { display: flex; align-items: center; justify-content: space-between; gap: .8rem; font-size: .9rem; }
+  .who form { margin: 0; }
+  .link { background: none; border: none; padding: 0; color: var(--accent); text-decoration: underline; }
+  .legal { font-size: .8rem; margin: 0; }
+  .legal a { color: var(--text-muted); }
   .note { font-size: .85rem; color: var(--text-muted); margin: 0; }
   .row { display: flex; gap: .8rem; justify-content: flex-end; }
   .row form { margin: 0; }
