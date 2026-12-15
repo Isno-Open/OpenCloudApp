@@ -6,8 +6,9 @@
 // Refuser) est postee a l'endpoint voisin decide/+server.ts, car elle redirige vers Google (externe).
 import type { PageServerLoad } from './$types';
 import { error } from '@sveltejs/kit';
-import { resolveAccountId } from '#lib/server/auth.ts';
+import { resolveAccountId, plugins } from '#lib/server/auth.ts';
 import { googleHomeReady, configuredClientId, validRedirect } from '#lib/server/google-oauth.ts';
+import { externalLogoutUrl } from '@opencloudapp/core/auth-provider.js';
 
 const RESPONSE_TYPE = 'code';
 
@@ -20,5 +21,8 @@ export const load: PageServerLoad = async ({ request, url }) => {
     throw error(400, 'Requête de liaison Google invalide.');
   }
   // back : la page elle-meme, pour y revenir une fois connecte (la liaison reprend la ou elle etait)
-  return { account: await resolveAccountId(request), redirectUri, state, back: url.pathname + url.search };
+  // « Changer de compte » seulement si le portail ferme la session LUI-MEME : un site de connexion externe a
+  // sa propre deconnexion, et sans elle l'utilisateur serait aussitot reconnecte sur le meme compte.
+  await plugins();
+  return { account: await resolveAccountId(request), redirectUri, state, back: url.pathname + url.search, canSwitch: externalLogoutUrl() === null };
 };
