@@ -252,3 +252,21 @@ export async function fulfill(accountId: string, body: unknown): Promise<object>
   if (intent === GOOGLE.intent.disconnect) return { requestId, payload: {} };
   return { requestId, payload: { errorCode: GOOGLE.error.notSupported } };
 }
+
+/**
+ * Une ligne de journal par requete de Google : l'intention et ce qu'elle a donne (appareils declares,
+ * commandes, ou refus). Des comptes et des nombres seulement, jamais le contenu des appareils.
+ */
+export function fulfillmentSummary(body: unknown, answer: object): string {
+  const intent = String(field(arr(field(body, 'inputs'))[0], 'intent') ?? '');
+  const payload = field(answer, 'payload');
+  const count = (k: string): number => arr(field(payload, k)).length;
+  if (intent === GOOGLE.intent.sync) return `SYNC : ${count('devices')} appareil(s) declare(s)`;
+  if (intent === GOOGLE.intent.query) {
+    const devices = field(payload, 'devices');
+    return `QUERY : ${typeof devices === 'object' && devices !== null ? Object.keys(devices).length : 0} appareil(s)`;
+  }
+  if (intent === GOOGLE.intent.execute) return `EXECUTE : ${count('commands')} resultat(s)`;
+  if (intent === GOOGLE.intent.disconnect) return 'DISCONNECT : compte delie dans Google Home';
+  return `intention non prise en charge (${intent.slice(0, 40)})`;
+}
