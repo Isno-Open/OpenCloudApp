@@ -11,14 +11,16 @@
 
   // Textes imposes par Google (politique « Google Device Control Authorization Page ») : la liaison se
   // fait avec GOOGLE, jamais « Google Home » ni « Google Assistant », et la page porte la phrase
-  // d'autorisation ci-dessous mot pour mot (exigee par la revue de certification du 15/12/2026).
+  // d'autorisation ci-dessous mot pour mot (exigee par la revue de certification du 15/12/2026). Revue du
+  // 17/12/2026 : ni « Google Home » ni le mot « acces »/« access » nulle part sur la page (Google n'accede pas
+  // aux donnees), dire « autorisation »/« permission ».
   const T = {
     fr: {
       title: 'Utiliser vos appareils avec Google',
       statement: 'En vous connectant, vous autorisez Google à piloter vos appareils.',
       account: (acc: string) => `Compte : ${acc}`,
       switchAccount: 'Changer de compte',
-      shared: 'Google pourra voir vos volets et portails, leur état, et les commander. Vous pourrez retirer cet accès à tout moment depuis l’application Google Home.',
+      shared: 'Google pourra voir vos volets et portails, leur état, et les commander. Vous pourrez retirer cette autorisation à tout moment depuis votre compte Google.',
       allow: 'Accepter et lier', deny: 'Annuler',
       needLogin: 'Connectez-vous à votre compte pour lier vos appareils à Google.',
       login: 'Se connecter',
@@ -29,7 +31,7 @@
       statement: 'By signing in, you are authorizing Google to control your devices.',
       account: (acc: string) => `Account: ${acc}`,
       switchAccount: 'Switch account',
-      shared: 'Google will be able to see your shutters and gates, their state, and control them. You can remove this access at any time from the Google Home app.',
+      shared: 'Google will be able to see your shutters and gates, their state, and control them. You can remove this permission at any time from your Google account.',
       allow: 'Agree and link', deny: 'Cancel',
       needLogin: 'Sign in to your account to link your devices with Google.',
       login: 'Sign in',
