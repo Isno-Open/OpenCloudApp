@@ -27,17 +27,19 @@ export function brokerAcl(roots: readonly string[]): string {
   ].join("\n");
 }
 
-/** Ecrit la configuration. Rend true si l'ACL a change (le broker doit alors la relire). */
+const readOr = (path: string): string | null => { try { return readFileSync(path, "utf8"); } catch { return null; } };
+/** Ecrit la configuration. Rend true si elle a change, ACL ou mosquitto.conf (le broker ne la relit qu'en
+ *  redemarrant). */
 export function writeBrokerConfig(roots: readonly string[]): boolean {
   mkdirSync(BROKER_CONFIG_DIR, { recursive: true });
   const conf = join(BROKER_CONFIG_DIR, "mosquitto.conf");
-  copyFileSync(join(TEMPLATE_DIR, "mosquitto.conf"), conf);
+  const template = join(TEMPLATE_DIR, "mosquitto.conf");
+  const confChanged = readOr(conf) !== readFileSync(template, "utf8");
+  copyFileSync(template, conf);
   chmodSync(conf, 0o644);
   const aclPath = join(BROKER_CONFIG_DIR, "acl");
   const acl = brokerAcl(roots);
-  let before = "";
-  try { before = readFileSync(aclPath, "utf8"); } catch { /* premiere ecriture */ }
-  if (before === acl) return false;
+  if (readOr(aclPath) === acl) return confChanged;
   writeFileSync(aclPath, acl, { mode: 0o644 });
   chmodSync(aclPath, 0o644);
   return true;

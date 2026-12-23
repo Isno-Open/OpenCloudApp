@@ -23,10 +23,10 @@ export async function prepareBroker(publicHost: string): Promise<SupervisorResul
   const host = publicHost.replace(/:\d+$/, '');
   const changed = !brokerCertMatches(host);   // nom, CA et ca.crt du broker : tout doit correspondre
   if (changed) issueBrokerCert(host, internal.host);
-  const aclChanged = writeBrokerConfig(deviceFamilies().map((f) => f.topicRoot));
+  const configChanged = writeBrokerConfig(deviceFamilies().map((f) => f.topicRoot));
   const st = await getModule(BROKER_MODULE);
   if (!st.ok) return st;
-  // relire le nouveau certificat, ou la nouvelle ACL (famille installee ou retiree)
-  if (st.module.ready) return changed || aclChanged ? restartModule(BROKER_MODULE) : st;
+  // relire le nouveau certificat, ou la nouvelle configuration (ACL d'une famille installee ou retiree, mosquitto.conf)
+  if (st.module.ready) return changed || configChanged ? restartModule(BROKER_MODULE) : st;
   return installModule(BROKER_MODULE);
 }

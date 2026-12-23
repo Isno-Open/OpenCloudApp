@@ -592,6 +592,11 @@ test("nombre d'appareils : borne par la famille, dite une fois, et ceux deja la 
   assert.equal(homeDeviceCount("famille-test", "b-plein"), 2, "« N appareils » ne compte pas les telecommandes");
   applyFacts(f, "b-plein", [{ fact: FACT.gone, device: "b" }], 0);
   assert.deepEqual(add("c"), [], "une place liberee sert au suivant");
+  // changer de type ne contourne pas la borne : t1 ne passe pas a l'accueil, deja plein
+  add("t1");
+  assert.equal(homeDeviceCount("famille-test", "b-plein"), 2);
+  applyFacts(f, "b-plein", [{ fact: FACT.gone, device: "jamais-vu" }], 0);
+  assert.deepEqual(add("e"), [], "le retrait d'un inconnu ne relance pas le journal");
   // sans borne declaree, et pour les types de la page du boitier : celle du coeur
   for (let i = 0; i < BOX_DEVICES_CAP + 10; i++) add(`r${i}`, "telecommande");
   assert.equal(names().filter((n) => /^[rt]\d/.test(n)).length, BOX_DEVICES_CAP);
@@ -601,4 +606,21 @@ test("broker : la taille maximale d'un message laisse passer le plus gros fichie
   const { readFileSync } = await import("node:fs");
   const conf = readFileSync("../config/mosquitto.conf", "utf8");
   assert.equal(Number(/^message_size_limit (\d+)$/m.exec(conf)?.[1]), BOX_FILE_MAX);
+});
+
+test("broker : un mosquitto.conf change demande son redemarrage, un fichier identique non", async () => {
+  const { mkdtempSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { execFileSync } = await import("node:child_process");
+  const dir = mkdtempSync(join(tmpdir(), "broker-")), template = mkdtempSync(join(tmpdir(), "modele-"));
+  // les dossiers sont lus a l'import du module : un process neuf a chaque ecriture
+  const write = (): string => execFileSync(process.execPath, [...process.execArgv.filter((a) => !a.startsWith("--test")), "--input-type=module", "-e",
+    `const m = await import(${JSON.stringify(new URL("./broker-config.js", import.meta.url).href)}); console.log(m.writeBrokerConfig(["fam"]));`],
+    { env: { ...process.env, BROKER_CONFIG_DIR: dir, BROKER_CONFIG_TEMPLATE: template }, encoding: "utf8" }).trim();
+  writeFileSync(join(template, "mosquitto.conf"), "a\n");
+  assert.equal(write(), "true", "premiere ecriture");
+  assert.equal(write(), "false");
+  writeFileSync(join(template, "mosquitto.conf"), "b\n");
+  assert.equal(write(), "true", "conf changee, ACL identique");
 });

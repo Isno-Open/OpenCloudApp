@@ -44,7 +44,10 @@ export function officialNotice(rule: OfficialRule | null, box: string, version: 
   return { version, from: rule.from, installUrl: rule.installUrl, contributeUrl: rule.contributeUrl };
 }
 
-const PER_PAGE = 100, PAGES_MAX = 10, REFRESH_MS = 60 * 60 * 1000, TIMEOUT_MS = 10_000;
+const PER_PAGE = 100, PAGES_MAX = 10, REFRESH_MS = 60 * 60 * 1000, TIMEOUT_MS = 5000;
+/** Devant une version inconnue, la liste est relue avant d'accuser, au plus une fois par ce delai. */
+export const RECHECK_MS = 5 * 60 * 1000;
+const triedAt = new Map<string, number>();
 const lists = new Map<string, ReadonlySet<string>>();
 let timer: NodeJS.Timeout | null = null;
 
@@ -67,10 +70,15 @@ async function refresh(): Promise<void> {
   const raw = loadConfig()?.officialVersions;
   if (!isObj(raw)) return;
   for (const family of Object.keys(raw)) {
-    // en echec : la derniere liste connue reste
-    try { const rule = officialRule(raw, family); if (rule) lists.set(family, await fetchPublished(rule.releasesUrl)); }
+    try { const rule = officialRule(raw, family); if (rule) await reload(family, rule, Date.now()); }
     catch (e) { console.error(`[versions] ${family} :`, e instanceof Error ? e.message : e); }
   }
+}
+/** Relit la liste d'une famille. En echec : la derniere connue reste. */
+async function reload(family: string, rule: OfficialRule, now: number, get: typeof fetch = fetch): Promise<void> {
+  triedAt.set(family, now);
+  try { lists.set(family, await fetchPublished(rule.releasesUrl, get)); }
+  catch (e) { console.error(`[versions] ${family} :`, e instanceof Error ? e.message : e); }
 }
 /** Relit les versions publiees au demarrage puis chaque heure (une version neuve est vite reconnue). */
 export function startOfficialVersions(): void {
@@ -80,8 +88,19 @@ export function startOfficialVersions(): void {
   timer.unref();
 }
 
-/** L'avis pour un boitier de cette instance. */
-export function noticeFor(family: string, box: string, version: string | null): OfficialNotice | null {
-  try { return officialNotice(officialRule(loadConfig()?.officialVersions, family), box, version, lists.get(family) ?? null); }
-  catch { return null; }   // regle mal ecrite : deja dite au journal par refresh()
+/** L'avis pour un boitier, d'apres cette regle. Une version toute neuve n'est pas encore dans la liste : elle est
+ *  relue avant de montrer l'avis. */
+export async function checkedNotice(rule: OfficialRule | null, family: string, box: string, version: string | null, now: number = Date.now(), get: typeof fetch = fetch): Promise<OfficialNotice | null> {
+  const seen = (): OfficialNotice | null => officialNotice(rule, box, version, lists.get(family) ?? null);
+  if (rule && seen() && now - (triedAt.get(family) ?? 0) >= RECHECK_MS) await reload(family, rule, now, get);
+  return seen();
 }
+/** L'avis pour un boitier de cette instance. */
+export async function noticeFor(family: string, box: string, version: string | null): Promise<OfficialNotice | null> {
+  let rule: OfficialRule | null;
+  try { rule = officialRule(loadConfig()?.officialVersions, family); }
+  catch { return null; }   // regle mal ecrite : deja dite au journal par refresh()
+  return checkedNotice(rule, family, box, version);
+}
+/** Pour les essais : pose la liste connue d'une famille, lue a cette date. */
+export function setPublished(family: string, versions: readonly string[], at: number): void { lists.set(family, new Set(versions)); triedAt.set(family, at); }

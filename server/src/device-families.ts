@@ -549,7 +549,8 @@ export function applyFacts(f: FamilyDecl, box: string, facts: unknown, now: numb
         // ce qu'on savait de lui : sous cet identifiant de boitier, sinon sous celui qu'il vient de quitter
         // (sa position, ses reglages et son rang le suivent, le boitier ne les republie pas forcement)
         const prev = here ?? moved;
-        if (!prev && !hasRoom(f, s, x.kind)) {
+        // un appareil deja la garde sa place, sauf s'il passe de la page du boitier a l'accueil ou l'inverse
+        if ((!prev || onBoxPage(f, prev.kind) !== onBoxPage(f, x.kind)) && !hasRoom(f, s, x.kind)) {
           // dit une fois, pas a chaque annonce : une carte qui insiste ne doit pas non plus remplir le journal
           if (!s.full) refused.push(`appareil refuse, le boitier en a deja le maximum (${x.device})`);
           s.full = true;
@@ -587,7 +588,7 @@ export function applyFacts(f: FamilyDecl, box: string, facts: unknown, now: numb
         break;
       }
       case FACT.gone:
-        if (typeof x.device === "string" && NAME_RE.test(x.device)) { s.devices.delete(x.device); s.early.delete(x.device); s.full = false; } else refused.push("disparu : identifiant invalide");
+        if (typeof x.device === "string" && NAME_RE.test(x.device)) { if (s.devices.delete(x.device)) s.full = false; s.early.delete(x.device); } else refused.push("disparu : identifiant invalide");
         break;
       case FACT.state: {
         const d = typeof x.device === "string" ? s.devices.get(x.device) : undefined;

@@ -27,13 +27,13 @@ const countHome = (firmware: string, devices: ReadonlyMap<string, DeviceState> |
 export const installingOf = (st: BoxState | null, online: boolean): Boitier['installing'] =>
   online && st?.update?.inProgress ? { percent: st.update.percent ?? null } : null;
 
-const boitierOf = (d: { deviceId: string; name: string; firmware: string; lastSeenAt?: number | null }): Boitier => {
+const boitierOf = async (d: { deviceId: string; name: string; firmware: string; lastSeenAt?: number | null }): Promise<Boitier> => {
   const st = boxState(d.firmware, d.deviceId);
   return {
     id: d.deviceId, familyKnown: !!familyById(d.firmware), reorderable: !!familyById(d.firmware)?.reorder, name: d.name, firmware: st?.firmware ?? d.firmware,
     online: deviceOnline(d.firmware, d.deviceId), cloudDisabled: st?.disabled === true, updateAvailable: !!st?.latest && !!st.firmware && isNewerVersion(st.latest, st.firmware),
     installing: installingOf(st, deviceOnline(d.firmware, d.deviceId)),
-    unofficial: noticeFor(d.firmware, d.deviceId, st?.firmware ?? null),
+    unofficial: await noticeFor(d.firmware, d.deviceId, st?.firmware ?? null),
     count: countHome(d.firmware, st?.devices), lastSeenAt: d.lastSeenAt ?? null,
     // la liste affichee est celle que le boitier a publiee, jamais une copie gardee par le portail ;
     // l'onglet existe des que la famille la declare (vide et non modifiable tant qu'il ne l'a pas publiee) ;
@@ -119,7 +119,7 @@ export async function getAccountInfo(accountId: string): Promise<Account> {
 
 export async function listBoitiers(accountId: string): Promise<Boitier[]> {
   await boot();
-  return (await listDevices(accountId)).map(boitierOf);
+  return Promise.all((await listDevices(accountId)).map(boitierOf));
 }
 
 export async function listAppareils(accountId: string): Promise<Appareil[]> {
