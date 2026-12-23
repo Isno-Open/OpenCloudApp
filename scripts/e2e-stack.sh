@@ -260,6 +260,8 @@ wait_restart() { sleep 2; for _ in $(seq 1 60); do curl -s -o /dev/null "$B/api/
 echo "== garde : une carte qui encombre le broker est ecartee, sans couper les autres"
 BROKER_START=$(docker inspect -f '{{.State.StartedAt}}' isno-mqtt)
 GP2=(-h "$LAN" -p 18883 --cafile /d/ca.pem --cert /d/cert.pem --key /d/key.pem)
+# la carte reste branchee sous son identifiant et note tout ce qu'elle recoit : une commande vide fermerait un volet
+docker run -d --name e2e-carte -v "$WORK/b2:/d:ro" eclipse-mosquitto:2.0.22 mosquitto_sub "${GP2[@]}" -i "$ID2" -t "famille-test/$ID2/cmd" -t "famille-test/$ID2/s/+" -R -F 'recu:%t:%l' -d >/dev/null
 # plus de sujets retenus que le quota (box-guard.ts QUOTA.topics)
 docker run --rm -v "$WORK/b2:/d:ro" eclipse-mosquitto:2.0.22 sh -c "i=0; while [ \$i -lt 520 ]; do mosquitto_pub ${GP2[*]} -r -t famille-test/$ID2/s/\$i -m x & i=\$((i+1)); [ \$((i%20)) = 0 ] && wait; done; wait" >/dev/null 2>&1
 for _ in $(seq 1 20); do docker exec isno-cloud-server grep -q "^user $ID2$" /broker-config/acl && break; sleep 1; done
@@ -267,9 +269,12 @@ chk "quota depasse : la carte est interdite dans l'ACL" "$(docker exec isno-clou
 sleep 2
 docker run --rm -v "$WORK/b2:/d:ro" "${PUB2[@]}" -t "famille-test/$ID2/apres" -m x
 docker cp isno-cloud-server:/data/pki "$WORK/pki" >/dev/null; chmod -R a+rX "$WORK/pki"
-kept() { docker run --rm -v "$WORK/pki:/d:ro" eclipse-mosquitto:2.0.22 mosquitto_sub -h "$LAN" -p 18883 --cafile /d/ca.crt --cert /d/relay.crt --key /d/relay.key -i e2e-garde -t "$1" -W 3 2>/dev/null | wc -l; }
-chk "ecartee : ses messages ne sont plus acceptes, et ceux d'avant sont effaces" "$(kept "famille-test/$ID2/#")" 0
-chk "l'autre carte garde les siens" "$([ "$(kept "famille-test/$ID/#")" -gt 0 ] && echo oui)" oui
+kept() { docker run --rm -v "$WORK/pki:/d:ro" eclipse-mosquitto:2.0.22 mosquitto_sub -h "$LAN" -p 18883 --cafile /d/ca.crt --cert /d/relay.crt --key /d/relay.key -i e2e-garde -t "$1" -W 3 -F %t 2>/dev/null; }
+# seul reste permis : ce que le PORTAIL a depose pour la carte (son nom)
+left() { kept "famille-test/$ID2/#" | grep -v "/cloud/name$" | sort | tr '\n' ' '; }
+chk "ecartee : ses messages ne sont plus acceptes, et ceux d'avant sont effaces" "$(left)" ""
+chk "l'autre carte garde les siens" "$([ -n "$(kept "famille-test/$ID/#")" ] && echo oui)" oui
+chk "ecartee : la carte branchee recevait bien, et n'a recu aucun message vide" "$(docker logs e2e-carte 2>&1 | grep -c '^recu:.*:1$' | sed 's/^[1-9].*/oui/') $(docker logs e2e-carte 2>&1 | grep -c '^recu:.*:0$')" "oui 0"
 chk "le broker n'a pas redemarre : personne n'est coupe" "$(docker inspect -f '{{.State.StartedAt}}' isno-mqtt)" "$BROKER_START"
 # levee : on avance l'echeance en base, le portail redemarre (il relit les mises a l'ecart), et la garde passe dans la minute
 docker exec isno-cloud-server node --input-type=module -e "
@@ -281,7 +286,11 @@ for _ in $(seq 1 90); do docker exec isno-cloud-server grep -q "^user $ID2$" /br
 sleep 5
 chk "levee : la carte n'est plus interdite" "$(docker exec isno-cloud-server grep -c "^user $ID2$" /broker-config/acl)" 0
 docker run --rm -v "$WORK/b2:/d:ro" "${PUB2[@]}" -t "famille-test/$ID2/retour" -m x
-chk "levee : ses messages sont acceptes de nouveau" "$(kept "famille-test/$ID2/#")" 1
+chk "levee : ses messages sont acceptes de nouveau" "$(left)" "famille-test/$ID2/retour "
+# trois connexions sous son identifiant : la sienne, celle du relais qui la coupe, la sienne de nouveau
+chk "levee : cette carte a ete rebranchee" "$(docker logs isno-mqtt 2>&1 | grep -c "New client connected from .* as $ID2 (")" 3
+chk "levee : le broker n'a pas redemarre" "$(docker inspect -f '{{.State.StartedAt}}' isno-mqtt)" "$BROKER_START"
+docker rm -f e2e-carte >/dev/null
 docker run --rm -v "$WORK/b2:/d:ro" "${PUB2[@]}" -t "famille-test/$ID2/retour" -n
 rm -rf "$WORK/pki"
 

@@ -5,8 +5,8 @@
 // (`<racine>/+/#`), passe chaque message a la famille (device-families.ts), et publie les commandes
 // qu'elle traduit, toujours sous `<racine>/<boitier>/`.
 import { touchDevice, releaseDevice } from "./store.js";
-import { applyMessage, onFamilyRegistered, boxState, deviceFamilies, markOffline } from "./device-families.js";
-import { meterMessage, blockBox, boxBlock, clearedTopics, gateOf, GATE, isBoxName, isKept, keepTopic } from "./box-guard.js";
+import { applyMessage, onFamilyRegistered, boxState, deviceFamilies, familyById, buildUnpair, markOffline } from "./device-families.js";
+import { meterMessage, blockBox, boxBlock, leftover, gateOf, GATE, isBoxName } from "./box-guard.js";
 import mqtt, { type MqttClient } from "mqtt";
 import { readFileSync } from "node:fs";
 import { PKI_FILES } from "./pki.js";
@@ -70,27 +70,39 @@ function splitTopic(topic: string): { family: string; root: string; box: string;
   const rest = topic.slice(f.topicRoot.length + 1), cut = rest.indexOf("/");
   return cut < 0 ? { family: f.id, root: f.topicRoot, box: rest, path: "" } : { family: f.id, root: f.topicRoot, box: rest.slice(0, cut), path: rest.slice(cut) };
 }
-/** Efface ce que le broker retient sur ce sujet. */
-const eraseRetained = (topic: string): void => { client?.publish(topic, "", { qos: 0, retain: true }); };
-/** Le message d'un boitier passe-t-il ? Un boitier qui depasse son quota est ecarte ; ce qu'un boitier ecarte a
- *  laisse sur le broker est efface (il ne peut plus le republier). */
+/** Sujets des commandes publiees d'ici : le relais les relit, elles ne viennent pas de la carte. */
+const ownTopics = new Set<string>();
+/** L'ordre d'oubli de ce boitier, tel que sa famille le compose : retenu, il attend la carte et ne s'efface pas. */
+function isUnpairOrder(family: string, box: string, topic: string): boolean {
+  const f = familyById(family), o = f ? buildUnpair(f, box) : null;
+  return o !== null && !("error" in o) && o.topic === topic;
+}
+/** Le message d'un boitier passe-t-il ? Un boitier qui depasse son quota est ecarte (box-guard.ts), et ce qu'il a
+ *  laisse sur le broker sera efface. */
 export function admit(topic: string, bytes: number, retained: boolean, now: number): boolean {
   const at = splitTopic(topic);
   if (!at) return true;
   if (!isBoxName(at.box)) return false;
   if (boxBlock(at.box)) {
-    if (bytes > 0 && !isKept(at.box, topic)) eraseRetained(topic);
+    if (bytes > 0 && !isUnpairOrder(at.family, at.box, topic)) leftover(at.box, topic);
     return false;
   }
-  const reason = meterMessage(at.box, `${at.root}/${at.box}${at.path}`, bytes, retained, now);
+  const reason = meterMessage(at.box, topic, bytes, retained, now, ownTopics.has(topic));
   if (!reason) return true;
-  for (const t of blockBox(at.box, reason, now)) eraseRetained(t);
+  blockBox(at.box, reason, now);
   markOffline(at.family, at.box);
   for (const l of boxUpdateListeners) { try { l(at.family, at.box); } catch (e) { console.error("[mqtt relay] hook boitier:", e instanceof Error ? e.message : e); } }
   return false;
 }
-/** A chaque tour de la garde : les sujets que les boitiers ont vides le sont vraiment. */
-export const eraseCleared = (now: number): void => { for (const c of clearedTopics(now)) eraseRetained(c.path); };
+export const eraseRetained = (topics: readonly string[]): void => { for (const t of topics) client?.publish(t, "", { qos: 0, retain: true }); };
+/** Coupe la connexion d'un boitier : le broker ferme l'ancienne session quand une autre prend le meme identifiant
+ *  (celui du boitier est son nom). Le boitier se rebranche seul et redit sa presence et ses appareils. */
+export function kickBox(box: string): void {
+  if (!client) return;
+  const c = mqtt.connect({ ...client.options, clientId: box, clean: true, reconnectPeriod: 0 });
+  c.on("connect", () => c.end());
+  c.on("error", (e: Error) => { console.error(`[garde] ${box} pas rebranche :`, e.message); c.end(true); });
+}
 
 const released = new Set<string>();   // boitiers oublies deja retires
 let client: MqttClient | null = null;
@@ -158,6 +170,6 @@ export function publishCommand(topic: string, payload: string, retain: boolean, 
   const gate = at ? gateOf(at.family, at.box) : GATE.open;
   if (gate !== GATE.open && !(evenRefused && (gate === GATE.unofficial || retain))) throw new Error(`carte non admise (${gate})`);
   if (!client) throw new Error("relais non démarré");
-  if (at && gate === GATE.blocked) keepTopic(at.box, topic);
+  if (at) ownTopics.add(topic);
   client.publish(topic, payload, { qos: 1, retain });
 }

@@ -5,7 +5,7 @@
 //   l'adresse interne du broker. Rien de tout cela ne doit casser le rendu des pages : on journalise.
 import { init, getAccount, createAccount } from '@opencloudapp/core/store.js';
 import { DEFAULT_CAP } from '@opencloudapp/core/entitlement.js';
-import { startRelay, eraseCleared } from '@opencloudapp/core/mqtt.js';
+import { startRelay, eraseRetained, kickBox } from '@opencloudapp/core/mqtt.js';
 import { loadConfig, applyStoreEnv } from '@opencloudapp/core/config.js';
 import { ensureCA, ensureRelayCert } from '@opencloudapp/core/pki.js';
 import { prepareBroker, brokerInternal, applyBlockedBoxes } from '#lib/server/broker.ts';
@@ -31,7 +31,7 @@ export function boot(): Promise<void> {
     startGoogleUnlinking();   // avant les plugins : un compte ferme pendant l'arret est retire des leur chargement
     try { await loadPlugins(enabledPlugins()); } catch (e) { log('plugins', e); }
     try { await loadBlocks(); } catch (e) { log('garde', e); }   // avant l'ACL du broker, qui les ecarte
-    startBoxGuard(applyBlockedBoxes, eraseCleared);
+    startBoxGuard({ apply: applyBlockedBoxes, erase: eraseRetained, kick: kickBox });
     try {
       const r = await prepareBroker(new URL(cfg.brokerPublicUrl).hostname);
       if (!r.ok) log('broker', r.error);
