@@ -57,6 +57,8 @@ interface S {
   online: string; offlineShort: string;
   /** etat d'une carte en un mot : en ligne, cloud coupe sur la carte, ou hors ligne (panne) */
   presence: (online: boolean, cloudDisabled: boolean) => string;
+  // version non officielle (official-versions.ts)
+  unofficialTitle: string; unofficialText: (version: string, day: string) => string; unofficialKeeps: string; unofficialInstall: string; unofficialContribute: string;
   cloudMode: string; cloudModeValue: (online: boolean, cloudDisabled: boolean) => string; updAvail: string; configure: string; devicesWord: string;
   // page appareil (configuration)
   backBoxes: string; leadBoitier: (id: string, count: number, uptime?: string) => string;
@@ -148,6 +150,10 @@ export const STRINGS = {
     posWord: 'Position', posState: (c) => `${c} %`, posUnknown: 'Position inconnue', unknownValue: 'inconnu', on: 'marche', off: 'arrêt', radioState: (d) => `reçu ${d} dBm`, offline: 'hors ligne', offlineSuffix: ' · hors ligne', nameLabel: 'Nom',
     online: 'en ligne', offlineShort: 'hors ligne',
     presence: (on, dis) => (on ? 'en ligne' : dis ? 'cloud désactivé sur la carte' : 'hors ligne'),
+    unofficialTitle: 'Version non officielle',
+    unofficialText: (v, d) => `Cette carte utilise la version ${v}, qui ne fait pas partie des versions publiées. À partir du ${d}, ce cloud n'acceptera plus que les versions officielles. D'ici là, rien ne change : installez une version officielle, ou proposez vos modifications au projet.`,
+    unofficialKeeps: "Le pilotage sur place et par Home Assistant continuera de fonctionner, quelle que soit la version.",
+    unofficialInstall: 'Installer une version officielle', unofficialContribute: 'Proposer mes modifications',
     cloudMode: 'Mode cloud', cloudModeValue: (on, dis) => (on ? 'activé' : dis ? 'désactivé sur la carte' : 'inconnu (carte injoignable)'), updAvail: 'maj dispo', configure: 'Configurer', devicesWord: 'volets',
     backBoxes: 'Mes appareils',
     leadBoitier: (id, c, up) => `${id} · ${c} volets${up ? ` · actif depuis ${up}` : ''}`,
@@ -280,6 +286,10 @@ export const STRINGS = {
     posWord: 'Position', posState: (c) => `${c} %`, posUnknown: 'Unknown position', unknownValue: 'unknown', on: 'on', off: 'off', radioState: (d) => `received ${d} dBm`, offline: 'offline', offlineSuffix: ' · offline', nameLabel: 'Name',
     online: 'online', offlineShort: 'offline',
     presence: (on, dis) => (on ? 'online' : dis ? 'cloud turned off on the box' : 'offline'),
+    unofficialTitle: 'Unofficial version',
+    unofficialText: (v, d) => `This box runs version ${v}, which is not one of the published versions. From ${d}, this cloud will only accept official versions. Until then nothing changes: install an official version, or propose your changes to the project.`,
+    unofficialKeeps: 'Local control and Home Assistant will keep working, whatever the version.',
+    unofficialInstall: 'Install an official version', unofficialContribute: 'Propose my changes',
     cloudMode: 'Cloud mode', cloudModeValue: (on, dis) => (on ? 'on' : dis ? 'turned off on the box' : 'unknown (box unreachable)'), updAvail: 'update', configure: 'Configure', devicesWord: 'shutters',
     backBoxes: 'My devices',
     leadBoitier: (id, c, up) => `${id} · ${c} shutters${up ? ` · up for ${up}` : ''}`,

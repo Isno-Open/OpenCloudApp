@@ -216,6 +216,9 @@ export type FamilyDecl = {
   contract: typeof FAMILY_CONTRACT;
   topicRoot: string;     // racine de ses topics : abonnement `<racine>/+/#`, ACL `<racine>/%u/#`
   kinds: readonly KindDecl[];
+  /** Appareils que porte UN boitier (types montres sur l'accueil, pas ceux de sa page), comme son firmware les
+   *  borne. Au-dela, l'appareil annonce est refuse. Absent : la borne du coeur (BOX_DEVICES_CAP). */
+  devicesMax?: number;
   boxControls?: readonly BoxControlDecl[];
   /** Fichiers que ses boitiers rendent a la demande ; requestFile() dit comment les demander. */
   boxFiles?: readonly BoxFileDecl[];

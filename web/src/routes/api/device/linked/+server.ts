@@ -4,7 +4,7 @@
 import type { RequestHandler } from './$types';
 import { findDevice } from '@opencloudapp/core/store.js';
 import { deviceOnline } from '@opencloudapp/core/mqtt.js';
-import { boxState } from '@opencloudapp/core/device-families.js';
+import { homeDeviceCount } from '@opencloudapp/core/device-families.js';
 import { resolveAccountId } from '#lib/server/auth.ts';
 import { json } from '#lib/server/http.ts';
 
@@ -15,5 +15,5 @@ export const GET: RequestHandler = async ({ request, url }) => {
   const dev = await findDevice(deviceId, acc);
   // pas encore au compte : le boitier n'a pas encore recupere son certificat (il interroge toutes les 5 s)
   if (!dev) return json(200, { paired: false, online: false, devices: 0 });
-  return json(200, { paired: true, online: deviceOnline(dev.firmware, deviceId), devices: boxState(dev.firmware, deviceId)?.devices.size ?? 0 });
+  return json(200, { paired: true, online: deviceOnline(dev.firmware, deviceId), devices: homeDeviceCount(dev.firmware, deviceId) });
 };
