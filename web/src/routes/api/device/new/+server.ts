@@ -17,7 +17,9 @@ export const POST: RequestHandler = async ({ request }) => {
     accountId = String(b.accountId ?? '').trim().toLowerCase();   // compte designe explicitement
     if (!accountId) return json(400, { error: 'accountId requis' });
   }
-  const deviceId = String(b.deviceId ?? ('opf-' + randomBytes(5).toString('hex')));
+  // TOUJOURS genere ici, comme dans device/start : accepter celui de l'appelant donnerait un certificat au nom
+  // d'un autre boitier, ou du relais
+  const deviceId = 'opf-' + randomBytes(5).toString('hex');
   const acc = await getAccount(accountId);
   if (!acc) return json(404, { error: 'account inconnu' });
   if (overCap(await countDevices(accountId), acc.deviceCap))

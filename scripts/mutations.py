@@ -37,6 +37,8 @@ MUTATIONS = [
     ("server/src/plugins.ts", "    data: pluginData(id),", "    data: pluginData(\"autre\"),"),
     ("server/src/plugins.ts", "    registerPage: (decl) => registerPage(id, decl),", "    registerPage: () => {},"),
     ("server/src/plugins.ts", "    notify: (acc, n) => notifyAccount(id, acc, n),", "    notify: async () => 0,"),
+    # certificat d'un boitier : jamais au nom du relais ni d'un nom qui change le sujet
+    ("server/src/ca.ts", "  if (!DEVICE_CN_RE.test(deviceId) || deviceId.toLowerCase() === RELAY_CN) throw new Error(\"identifiant de boîtier refusé\");\n", "  void DEVICE_CN_RE; void RELAY_CN;\n"),
     # fonctions du firmware : une liste qui en exige une n'est pas envoyee a un boitier qui ne la gere pas
     ("server/src/device-families.ts", "  const missing = missingFeature(f, box, decl);", "  const missing = null as FeatureDecl | null;"),
     ("server/src/device-families.ts", "  for (const l of boxLists) if (l.requires", "  for (const l of boxLists.slice(0, 0)) if (l.requires"),

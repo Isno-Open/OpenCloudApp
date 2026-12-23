@@ -42,10 +42,13 @@ function issue(key: string, crt: string, subject: string, san: string[]): void {
   } finally { rmSync(wd, { recursive: true, force: true }); }
 }
 
+/** Nom du relais : l'ACL du broker lui donne acces a tout. Aucun boitier ne le porte (ca.ts). */
+export const RELAY_CN = "relay";
+
 /** Certificat du relais (CN=relay : acces complet par l'ACL du broker). */
 export function ensureRelayCert(): void {
   if (existsSync(p("relay.key")) && existsSync(p("relay.crt"))) return;
-  issue(p("relay.key"), p("relay.crt"), "/O=ISNO Cloud/CN=relay", []);
+  issue(p("relay.key"), p("relay.crt"), `/O=ISNO Cloud/CN=${RELAY_CN}`, []);
   chmodSync(p("relay.key"), 0o600);
 }
 
