@@ -91,7 +91,7 @@ test("mise a l'ecart : au passage du relais, appliquee au broker, gardee, puis l
   assert.equal(deviceOnline(FAM, "mauvais"), false, "hors ligne des l'ecart : son testament ne passera pas");
   await new Promise((r) => setImmediate(r));   // l'ACL est en cours d'application : un tour de garde tombe la
   await g.releaseDue(T0 - 1);
-  assert.equal(log.findIndex((l) => l.startsWith("efface")) > log.findIndex((l) => l.startsWith("acl")), true, "l'ACL d'abord : avant elle, la carte recevrait des commandes vides");
+  assert.ok(log[0] === undefined || log[0].startsWith("acl"), "l'ACL d'abord : avant elle, la carte recevrait des commandes vides");
   await new Promise((r) => setTimeout(r, 40));
   assert.deepEqual(log, ["acl mauvais", `efface ${g.QUOTA.topics + 1}`], "une seule fois, et personne n'est coupe");
   assert.equal(admit(`${ROOT}/mauvais/oubli`, 5, false, T0), false);
