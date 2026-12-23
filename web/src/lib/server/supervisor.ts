@@ -27,6 +27,8 @@ async function call(method: string, path: string): Promise<SupervisorResult> {
 export const getModule = (id: string): Promise<SupervisorResult> => call('GET', `/modules/${encodeURIComponent(id)}`);
 export const installModule = (id: string): Promise<SupervisorResult> => call('POST', `/modules/${encodeURIComponent(id)}/install`);
 export const restartModule = (id: string): Promise<SupervisorResult> => call('POST', `/modules/${encodeURIComponent(id)}/restart`);
+/** Fait relire sa configuration a un module, sans le redemarrer. */
+export const reloadModule = (id: string): Promise<SupervisorResult> => call('POST', `/modules/${encodeURIComponent(id)}/reload`);
 
 /** Module obligatoire de la pile : le broker (identifiant du catalogue du superviseur). */
 export const BROKER_MODULE = 'broker';

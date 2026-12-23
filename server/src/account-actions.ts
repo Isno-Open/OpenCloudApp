@@ -5,7 +5,7 @@
 // refait le chemin a la main.
 import { findDevice } from "./store.js";
 import { familyById, buildCommand, sendBoxList, LIST_SEND, type ListSendResult } from "./device-families.js";
-import { publishCommand, deviceOnline } from "./mqtt.js";
+import { publishCommand, deviceUsable } from "./mqtt.js";
 import { dispatchBoxEvent } from "./box-events.js";
 import { BOX_EVENT, MODULE_COMMAND, MODULE_LIST_NOT_OWNED, type CommandOrigin, type ModuleCommandResult } from "./module-contract.js";
 import type { CommandTarget, ListItem } from "./family-contract.js";
@@ -15,8 +15,8 @@ export type { ListItem };
 export const LIST_WAIT_MS = 20_000;
 
 /** Le relais : le vrai, ou un faux dans les essais. */
-export type RelayIo = { publish: (topic: string, payload: string, retain: boolean) => void; online: (family: string, box: string) => boolean };
-const RELAY: RelayIo = { publish: publishCommand, online: deviceOnline };
+export type RelayIo = { publish: (topic: string, payload: string, retain: boolean, evenRefused?: boolean) => void; online: (family: string, box: string) => boolean };
+const RELAY: RelayIo = { publish: publishCommand, online: deviceUsable };
 
 /** Un ordre du compte `account` a un appareil de l'un de SES boitiers (ou au boitier entier). Publie, il est
  *  signale aux modules (BOX_EVENT.command) avec son origine. */
@@ -28,7 +28,9 @@ export async function sendCommandFor(account: string, target: CommandTarget, con
   if (!fam) return { outcome: MODULE_COMMAND.invalid, error: "famille de cartes non installée" };
   const r = buildCommand(fam, target, control, value);
   if ("error" in r) return { outcome: MODULE_COMMAND.invalid, error: r.error };
-  try { io.publish(r.topic, r.payload, r.retain); } catch { return { outcome: MODULE_COMMAND.relayDown }; }
+  // la mise a jour reste permise a une version non officielle : c'est elle qui la ramene a une officielle
+  const update = target.device === undefined && (fam.boxControls ?? []).some((c) => c.id === control && c.update === true);
+  try { io.publish(r.topic, r.payload, r.retain, update); } catch { return { outcome: MODULE_COMMAND.relayDown }; }
   // la valeur publiee est celle que buildCommand a verifiee : une action n'en a pas
   const sent = typeof value === "number" || typeof value === "boolean" || typeof value === "string" ? value : null;
   dispatchBoxEvent({ kind: BOX_EVENT.command, at: Date.now(), account, family: fam.id, box: target.box,

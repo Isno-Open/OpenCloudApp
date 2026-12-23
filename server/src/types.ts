@@ -29,6 +29,8 @@ export type PluginDatum = { plugin: string; account: string; key: string; value:
 /** Abonnement d'un navigateur aux notifications web d'un compte (Push API) : son adresse d'envoi, ses cles, et
  *  les sujets que l'utilisateur a coches sur CET appareil. */
 export type PushSubscriptionRow = { endpoint: string; account: string; p256dh: string; auth: string; topics: readonly string[]; createdAt: number };
+/** Boitier ecarte du broker pour avoir depasse son quota (box-guard.ts), jusqu'a `until` (ms). */
+export type BoxBlock = { deviceId: string; reason: string; until: number };
 export type Pairing = { code: string; accountId: string; deviceId: string; name: string };
 
 // État d'une demande d'autorisation d'appareil (RFC 8628). Énuméré : le code s'y réfère par son nom,

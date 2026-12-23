@@ -59,10 +59,13 @@ async function install(cat: Catalog, id: string, network: string, env: Record<st
 }
 
 /** Redemarre un module installe (ex. pour qu'il relise un certificat reemis). Jamais un conteneur etranger. */
-export async function restartModule(cat: Catalog, id: string): Promise<void> {
+export const restartModule = (cat: Catalog, id: string): Promise<void> => signalModule(cat, id, "restart");
+/** Lui fait relire sa configuration sans le redemarrer (SIGHUP) : ses clients restent connectes. */
+export const reloadModule = (cat: Catalog, id: string): Promise<void> => signalModule(cat, id, "kill?signal=HUP");
+async function signalModule(cat: Catalog, id: string, action: "restart" | "kill?signal=HUP"): Promise<void> {
   const m = cat[id]!;
   const c = await inspectContainer(m.container);
   if (!c) throw new Error(`module ${id} non installe`);
   if (c.Config.Labels?.[MANAGED_LABEL] !== "true") throw new Error(`un conteneur « ${m.container} » existe hors du superviseur : refus d'y toucher`);
-  await docker("POST", `/containers/${encodeURIComponent(m.container)}/restart`);
+  await docker("POST", `/containers/${encodeURIComponent(m.container)}/${action}`);
 }

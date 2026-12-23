@@ -3,8 +3,9 @@
 // (/setup) et au demarrage (reconciliation : le certificat suit toujours le nom de la config).
 import { issueBrokerCert, brokerCertMatches } from '@opencloudapp/core/pki.js';
 import { writeBrokerConfig } from '@opencloudapp/core/broker-config.js';
+import { blockedBoxes } from '@opencloudapp/core/box-guard.js';
 import { deviceFamilies } from '@opencloudapp/core/device-families.js';
-import { getModule, installModule, restartModule, BROKER_MODULE, type SupervisorResult } from '#lib/server/supervisor.ts';
+import { getModule, installModule, restartModule, reloadModule, BROKER_MODULE, type SupervisorResult } from '#lib/server/supervisor.ts';
 
 /** Nom interne du broker dans la pile (hote de l'adresse annoncee par le catalogue). */
 export async function brokerInternal(): Promise<{ host: string; url: string } | { error: string }> {
@@ -14,6 +15,13 @@ export async function brokerInternal(): Promise<{ host: string; url: string } | 
   return { host: new URL(r.module.endpoint).hostname, url: r.module.endpoint };
 }
 
+const writeConfig = (): boolean => writeBrokerConfig(deviceFamilies().map((f) => f.topicRoot), blockedBoxes());
+/** Reecrit l'ACL (boitiers ecartes ou admis de nouveau) et la fait relire par le broker, sans couper personne. */
+export async function applyBlockedBoxes(): Promise<void> {
+  writeConfig();
+  const r = await reloadModule(BROKER_MODULE);
+  if (!r.ok) throw new Error(r.error);
+}
 
 /** Emet le certificat pour ce nom, ecrit la config (ACL deduite des familles installees : les plugins
  *  sont charges avant), et installe ou redemarre le broker. */
@@ -23,7 +31,7 @@ export async function prepareBroker(publicHost: string): Promise<SupervisorResul
   const host = publicHost.replace(/:\d+$/, '');
   const changed = !brokerCertMatches(host);   // nom, CA et ca.crt du broker : tout doit correspondre
   if (changed) issueBrokerCert(host, internal.host);
-  const configChanged = writeBrokerConfig(deviceFamilies().map((f) => f.topicRoot));
+  const configChanged = writeConfig();
   const st = await getModule(BROKER_MODULE);
   if (!st.ok) return st;
   // relire le nouveau certificat, ou la nouvelle configuration (ACL d'une famille installee ou retiree, mosquitto.conf)

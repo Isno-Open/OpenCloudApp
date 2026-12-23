@@ -7,7 +7,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { loadCatalog } from "./catalog.js";
-import { moduleStatus, startInstall, restartModule } from "./install.js";
+import { moduleStatus, startInstall, restartModule, reloadModule } from "./install.js";
 import { loadPluginCatalog, mergeCatalogs, readLocalCatalog, updateInfo, readInstalled, isSourceUrl, PLUGIN_ACTION, ISNO_SOURCE, LOCAL_SOURCE, type MergedCatalog, type SourceError } from "./plugin-catalog.js";
 import { pluginStatus, startPluginJob } from "./plugin-install.js";
 
@@ -105,11 +105,12 @@ createServer(async (req, res) => {
       else if (!(req.method === "GET" && !pm[2])) return send(res, 405, { error: "method" });
       return send(res, 200, describe(merged, id));
     }
-    const m = /^\/modules\/([a-z0-9_.-]+)(\/install|\/restart)?$/.exec(url.pathname);
+    const m = /^\/modules\/([a-z0-9_.-]+)(\/install|\/restart|\/reload)?$/.exec(url.pathname);
     if (m && m[1] && catalog[m[1]]) {
       const id = m[1];
       if (req.method === "POST" && m[2] === "/install") startInstall(catalog, id, NETWORK, process.env);
       else if (req.method === "POST" && m[2] === "/restart") await restartModule(catalog, id);
+      else if (req.method === "POST" && m[2] === "/reload") await reloadModule(catalog, id);
       else if (!(req.method === "GET" && !m[2])) return send(res, 405, { error: "method" });
       return send(res, 200, await moduleStatus(catalog, id));
     }

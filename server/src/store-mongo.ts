@@ -1,6 +1,6 @@
 // Implémentation MongoDB (instance ISNO / à l'échelle). Activée quand MONGO_URL est défini.
 import { MongoClient, type Collection } from "mongodb";
-import { DEVICE_AUTH_STATE, type Account, type Device, type Pairing, type DeviceAuth, type GoogleDevicePin, type PluginDatum, type PushSubscriptionRow } from "./types.js";
+import { DEVICE_AUTH_STATE, type Account, type Device, type Pairing, type DeviceAuth, type GoogleDevicePin, type PluginDatum, type PushSubscriptionRow, type BoxBlock } from "./types.js";
 
 const URL = process.env.MONGO_URL ?? "mongodb://mongo:27017";
 const DBNAME = process.env.MONGO_DB ?? "isno_cloud";
@@ -9,6 +9,7 @@ type PairingRow = Pairing & { used: boolean };
 const accounts = (): Collection<Account> => client.db(DBNAME).collection<Account>("accounts");
 const devices = (): Collection<Device> => client.db(DBNAME).collection<Device>("devices");
 const pairings = (): Collection<PairingRow> => client.db(DBNAME).collection<PairingRow>("pairings");
+const boxBlocks = (): Collection<BoxBlock> => client.db(DBNAME).collection<BoxBlock>("box_blocks");
 const googleDevicePins = (): Collection<GoogleDevicePin> => client.db(DBNAME).collection<GoogleDevicePin>("google_device_pins");
 const deviceAuth = (): Collection<DeviceAuth> => client.db(DBNAME).collection<DeviceAuth>("device_auth");
 const pluginData = (): Collection<PluginDatum> => client.db(DBNAME).collection<PluginDatum>("plugin_data");
@@ -19,6 +20,7 @@ export async function init(): Promise<void> {
   await accounts().createIndex({ id: 1 }, { unique: true });
   await devices().createIndex({ deviceId: 1 }, { unique: true });
   await pairings().createIndex({ code: 1 }, { unique: true });
+  await boxBlocks().createIndex({ deviceId: 1 }, { unique: true });
   await googleDevicePins().createIndex({ accountId: 1, applianceId: 1 }, { unique: true });
   await deviceAuth().createIndex({ deviceCode: 1 }, { unique: true });
   await deviceAuth().createIndex({ userCode: 1 }, { unique: true });
@@ -83,6 +85,9 @@ export async function renameDevice(deviceId: string, accountId: string, name: st
 export async function removeDevice(deviceId: string, accountId: string): Promise<void> { await devices().deleteOne({ deviceId, accountId }); }
 /** Retire un boitier QUEL QUE SOIT son compte : le boitier s'est oublie lui-meme (voir mqtt.ts). */
 export async function releaseDevice(deviceId: string): Promise<void> { await devices().deleteOne({ deviceId }); }
+export async function saveBoxBlock(b: BoxBlock): Promise<void> { await boxBlocks().replaceOne({ deviceId: b.deviceId }, { ...b }, { upsert: true }); }
+export const listBoxBlocks = (): Promise<BoxBlock[]> => boxBlocks().find({}, { projection: { _id: 0 } }).toArray();
+export async function removeBoxBlock(deviceId: string): Promise<void> { await boxBlocks().deleteOne({ deviceId }); }
 export async function addPairing(p: Pairing): Promise<void> { await pairings().insertOne({ ...p, used: false }); }
 export async function takePairing(code: string): Promise<Pairing | null> {
   const r = await pairings().findOneAndUpdate({ code, used: false }, { $set: { used: true } }, { projection: { _id: 0, used: 0 } });

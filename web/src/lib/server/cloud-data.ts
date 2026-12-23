@@ -2,9 +2,10 @@
 // BOITIER ; ses appareils (volets, portails...) sont ce que la FAMILLE du boitier lit de ses messages
 // (device-families.ts). La famille d'un boitier est celle qu'il a declaree a l'enrolement (firmware).
 import { listDevices, countDevices, findDevice, getAccount } from '@opencloudapp/core/store.js';
-import { deviceOnline } from '@opencloudapp/core/mqtt.js';
+import { deviceOnline, deviceUsable } from '@opencloudapp/core/mqtt.js';
 import { familyById, boxState, homeDeviceCount, compareDevices, missingFeature, type DeviceState, type BoxState } from '@opencloudapp/core/device-families.js';
 import { KIND_PLACE } from '@opencloudapp/core/family-contract.js';
+import { boxBlock } from '@opencloudapp/core/box-guard.js';
 import { noticeFor } from '@opencloudapp/core/official-versions.js';
 import { isNewerVersion } from '@opencloudapp/core/version.js';
 import type { Appareil, Boitier, Account } from '#lib/types.ts';
@@ -33,6 +34,7 @@ const boitierOf = async (d: { deviceId: string; name: string; firmware: string; 
     id: d.deviceId, familyKnown: !!familyById(d.firmware), reorderable: !!familyById(d.firmware)?.reorder, name: d.name, firmware: st?.firmware ?? d.firmware,
     online: deviceOnline(d.firmware, d.deviceId), cloudDisabled: st?.disabled === true, updateAvailable: !!st?.latest && !!st.firmware && isNewerVersion(st.latest, st.firmware),
     installing: installingOf(st, deviceOnline(d.firmware, d.deviceId)),
+    suspendedUntil: boxBlock(d.deviceId)?.until ?? null,
     unofficial: await noticeFor(d.firmware, d.deviceId, st?.firmware ?? null),
     count: countHome(d.firmware, st?.devices), lastSeenAt: d.lastSeenAt ?? null,
     // la liste affichee est celle que le boitier a publiee, jamais une copie gardee par le portail ;
@@ -67,7 +69,7 @@ export async function adminBoxes(accountId: string): Promise<AdminBox[]> {
       id: d.deviceId, name: d.name, family: fam ? fam.label : null, board: st?.board ?? null,
       firmware: st?.firmware ?? d.firmware, latest: st?.latest ?? null,
       updateAvailable: !!st?.latest && !!st.firmware && isNewerVersion(st.latest, st.firmware), trial: st?.trial === true,
-      online: deviceOnline(d.firmware, d.deviceId), cloudDisabled: st?.disabled === true,
+      online: deviceOnline(d.firmware, d.deviceId), cloudDisabled: st?.disabled === true, suspendedUntil: boxBlock(d.deviceId)?.until ?? null,
       lastSeenAt: d.lastSeenAt ?? null, pairedAt: d.pairedAt ?? null,
       devices: homeDeviceCount(d.firmware, d.deviceId), rssiDbm: st?.health.rssiDbm ?? null, minFreeHeap: st?.health.minFreeHeap ?? null,
       uptimeS: st?.health.uptimeS ?? null, lastReset: st?.health.lastReset ?? null,
@@ -131,7 +133,7 @@ export async function listAppareils(accountId: string): Promise<Appareil[]> {
     const fam = familyById(d.firmware);
     const st = boxState(d.firmware, d.deviceId);
     if (!fam || !st) continue;
-    const online = deviceOnline(d.firmware, d.deviceId);
+    const online = deviceUsable(d.firmware, d.deviceId);
     // classes par rang d'affichage, ceux sans rang a la suite dans l'ordre des types de la famille
     const ordered = [...st.devices].sort(([, a], [, b]) => compareDevices(fam, a, b));
     for (const [slug, dev] of ordered) {

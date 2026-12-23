@@ -6,7 +6,7 @@ import { modulePages, modulePage, deviceModulePanels, deviceModulePanel, boxModu
 import { moduleBox } from '@opencloudapp/core/module-boxes.js';
 import { optionGrantedFor, declaredOptions } from '@opencloudapp/core/option-access.js';
 import { topicsFor, pushSubject, vapidKeys } from '@opencloudapp/core/push.js';
-import { deviceOnline } from '@opencloudapp/core/mqtt.js';
+import { deviceUsable } from '@opencloudapp/core/mqtt.js';
 import { findDevice, listDevices } from '@opencloudapp/core/store.js';
 import type { Block, ModuleBox, ModuleResult } from '@opencloudapp/core/module-contract.js';
 import type { LocalizedText, Icon } from '@opencloudapp/core/plugin-contract.js';
@@ -68,7 +68,7 @@ export async function devicePanels(account: string, lang: Lang, boxId: string): 
   await plugins();
   const d = await findDevice(boxId, account);
   if (!d) return {};
-  const box = moduleBox(d, deviceOnline(d.firmware, d.deviceId));
+  const box = moduleBox(d, deviceUsable(d.firmware, d.deviceId));
   // une Map : un identifiant d'appareil comme « constructor » ne tombe pas sur une propriete heritee
   const out = new Map<string, { panels: PanelData[]; badges: string[] }>();
   for (const device of box.devices) {
@@ -100,7 +100,7 @@ export async function boxPanels(account: string, lang: Lang, boxId: string): Pro
   await plugins();
   const d = await findDevice(boxId, account);
   if (!d) return [];
-  const box = moduleBox(d, deviceOnline(d.firmware, d.deviceId));
+  const box = moduleBox(d, deviceUsable(d.firmware, d.deviceId));
   const out: PanelData[] = [];
   for (const p of boxModulePanels()) {
     if (!p.applies(box)) continue;
@@ -145,7 +145,7 @@ export async function savePanel(account: string, lang: Lang, scope: PanelScope, 
   await plugins();
   const d = await findDevice(boxId, account);
   if (!d) return { status: 403, body: { ok: false, error: 'boîtier non possédé' } };
-  const box: ModuleBox = moduleBox(d, deviceOnline(d.firmware, d.deviceId));
+  const box: ModuleBox = moduleBox(d, deviceUsable(d.firmware, d.deviceId));
   const unknown: PanelSave = { status: 404, body: { ok: false, error: 'panneau inconnu' } };
   const refused: PanelSave = { status: 403, body: { ok: false, error: 'module non inclus dans votre offre' } };
   try {

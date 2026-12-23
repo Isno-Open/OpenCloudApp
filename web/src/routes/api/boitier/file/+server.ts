@@ -3,7 +3,7 @@
 // (device-families.ts awaitBoxFile : remise a qui l'attend, puis oubliee). Propriete verifiee ici.
 import type { RequestHandler } from './$types';
 import { findDevice } from '@opencloudapp/core/store.js';
-import { publishCommand, deviceOnline } from '@opencloudapp/core/mqtt.js';
+import { publishCommand, deviceUsable } from '@opencloudapp/core/mqtt.js';
 import { familyById, buildFileRequest, awaitBoxFile } from '@opencloudapp/core/device-families.js';
 import { BOX_FILE_TYPE, type BoxFileType } from '@opencloudapp/core/family-contract.js';
 import { resolveAccountId, plugins } from '#lib/server/auth.ts';
@@ -30,7 +30,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
   if (!fam) return json(409, { error: 'famille de cartes non installée' });
   const decl = (fam.boxFiles ?? []).find((d) => d.id === file);
   if (!decl) return json(404, { error: 'fichier de la carte inconnu' });
-  if (!deviceOnline(dev.firmware, deviceId)) return json(409, { error: 'carte hors ligne' });
+  if (!deviceUsable(dev.firmware, deviceId)) return json(409, { error: 'carte hors ligne' });
   const r = buildFileRequest(fam, deviceId, file);
   if ('error' in r) return json(400, { error: r.error });
   // s'inscrire AVANT de publier : la reponse peut arriver aussitot

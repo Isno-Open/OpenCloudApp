@@ -3,7 +3,7 @@
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { DEVICE_AUTH_STATE, type Account, type Device, type Pairing, type DeviceAuth, type PushSubscriptionRow } from "./types.js";
+import { DEVICE_AUTH_STATE, type Account, type Device, type Pairing, type DeviceAuth, type PushSubscriptionRow, type BoxBlock } from "./types.js";
 
 const DB_PATH = process.env.DB_PATH ?? "/data/isno-cloud.db";
 mkdirSync(dirname(DB_PATH), { recursive: true });
@@ -12,6 +12,7 @@ db.pragma("journal_mode = WAL");
 db.exec(`
   CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, device_cap INTEGER NOT NULL DEFAULT 5, pass_hash TEXT, admin INTEGER NOT NULL DEFAULT 0, name TEXT);
   CREATE TABLE IF NOT EXISTS devices (device_id TEXT PRIMARY KEY, account_id TEXT NOT NULL, name TEXT NOT NULL, firmware TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS box_blocks (device_id TEXT PRIMARY KEY, reason TEXT NOT NULL, until INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS google_device_pins (account_id TEXT NOT NULL, appliance_id TEXT NOT NULL, pin_hash TEXT NOT NULL, PRIMARY KEY (account_id, appliance_id));
   CREATE TABLE IF NOT EXISTS pairings (code TEXT PRIMARY KEY, account_id TEXT NOT NULL, device_id TEXT NOT NULL, name TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0);
   CREATE TABLE IF NOT EXISTS plugin_data (plugin TEXT NOT NULL, account_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (plugin, account_id, key));
@@ -156,6 +157,15 @@ export function removeDevice(deviceId: string, accountId: string): Promise<void>
 /** Retire un boitier QUEL QUE SOIT son compte : le boitier s'est oublie lui-meme (voir mqtt.ts). */
 export function releaseDevice(deviceId: string): Promise<void> {
   db.prepare("DELETE FROM devices WHERE device_id = ?").run(deviceId); return Promise.resolve();
+}
+export function saveBoxBlock(b: BoxBlock): Promise<void> {
+  db.prepare("INSERT OR REPLACE INTO box_blocks (device_id, reason, until) VALUES (?,?,?)").run(b.deviceId, b.reason, b.until); return Promise.resolve();
+}
+export function listBoxBlocks(): Promise<BoxBlock[]> {
+  return Promise.resolve(db.prepare("SELECT device_id AS deviceId, reason, until FROM box_blocks").all() as BoxBlock[]);
+}
+export function removeBoxBlock(deviceId: string): Promise<void> {
+  db.prepare("DELETE FROM box_blocks WHERE device_id = ?").run(deviceId); return Promise.resolve();
 }
 export function addPairing(p: Pairing): Promise<void> {
   db.prepare("INSERT INTO pairings (code, account_id, device_id, name, used) VALUES (?,?,?,?,0)").run(p.code, p.accountId, p.deviceId, p.name); return Promise.resolve();

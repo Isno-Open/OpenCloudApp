@@ -21,7 +21,7 @@ export const POST: RequestHandler = async ({ request }) => {
   const order = fam ? buildUnpair(fam, deviceId) : null;
   if (order && 'error' in order) console.error(`[boitier] ${deviceId} retire, ordre d'oubli refuse : ${order.error}`);
   else if (order) {
-    try { publishCommand(order.topic, order.payload, order.retain); }
+    try { publishCommand(order.topic, order.payload, order.retain, true); }
     catch (e) { console.error(`[boitier] ${deviceId} retire, ordre d'oubli non publie :`, e instanceof Error ? e.message : e); }
   }
   return json(200, { ok: true });

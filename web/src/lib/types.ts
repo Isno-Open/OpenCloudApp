@@ -58,6 +58,8 @@ export type Boitier = {
   installing: { percent: number | null } | null;
   /** version que le projet n'a pas publiee, et jusqu'a quand ce cloud l'accepte ; null : rien a dire */
   unofficial: OfficialNotice | null;
+  /** ecarte du cloud jusqu'a cette date (ms) pour avoir depasse son quota ; null : admis */
+  suspendedUntil: number | null;
   count: number;         // nombre d'appareils
   /** reseau et sante, en lecture seule, tels que le boitier les publie (fait « boitier » de sa famille) */
   wifi?: { ssid: string | null; ip: string | null; rssiDbm: number | null };

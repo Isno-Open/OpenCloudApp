@@ -5,7 +5,8 @@
 // (`<racine>/+/#`), passe chaque message a la famille (device-families.ts), et publie les commandes
 // qu'elle traduit, toujours sous `<racine>/<boitier>/`.
 import { touchDevice, releaseDevice } from "./store.js";
-import { applyMessage, onFamilyRegistered, boxState } from "./device-families.js";
+import { applyMessage, onFamilyRegistered, boxState, deviceFamilies, familyById, buildUnpair, markOffline } from "./device-families.js";
+import { meterMessage, blockBox, boxBlock, leftover, gateOf, GATE, isBoxName } from "./box-guard.js";
 import mqtt, { type MqttClient } from "mqtt";
 import { readFileSync } from "node:fs";
 import { PKI_FILES } from "./pki.js";
@@ -25,6 +26,8 @@ export const isLiveActivity = (retained: boolean, onlineNow: boolean | null): bo
 
 /** Le boitier est-il connecte ? Faute d'annonce (jamais vu), non. */
 export const deviceOnline = (family: string, box: string): boolean => boxState(family, box)?.online === true;
+/** Le boitier est-il connecte ET admis (box-guard.ts) ? C'est ce qui decide si on le commande. */
+export const deviceUsable = (family: string, box: string): boolean => deviceOnline(family, box) && gateOf(family, box) === GATE.open;
 
 // Ecouteurs « boitier mis a jour » : appeles apres chaque message applique (meme modele que
 // onFamilyRegistered). Le portail s'en sert pour pousser l'etat a Google (Report State) ; le coeur
@@ -59,6 +62,52 @@ export async function whenRelaySettled(timeoutMs: number): Promise<boolean> {
   return true;
 }
 
+/** `<racine>/<boitier>/<chemin>` decoupe, pour une famille installee ; null sinon. Le chemin peut manquer : l'ACL
+ *  d'un boitier (`<racine>/%u/#`) couvre aussi `<racine>/<boitier>`. */
+function splitTopic(topic: string): { family: string; root: string; box: string; path: string } | null {
+  const f = deviceFamilies().find((x) => topic.startsWith(`${x.topicRoot}/`));
+  if (!f) return null;
+  const rest = topic.slice(f.topicRoot.length + 1), cut = rest.indexOf("/");
+  return cut < 0 ? { family: f.id, root: f.topicRoot, box: rest, path: "" } : { family: f.id, root: f.topicRoot, box: rest.slice(0, cut), path: rest.slice(cut) };
+}
+/** Sujets des commandes publiees d'ici : le relais les relit, elles ne viennent pas de la carte. */
+const ownTopics = new Set<string>();
+/** L'ordre d'oubli de ce boitier, tel que sa famille le compose : retenu, il attend la carte et ne s'efface pas. */
+function isUnpairOrder(family: string, box: string, topic: string): boolean {
+  const f = familyById(family), o = f ? buildUnpair(f, box) : null;
+  return o !== null && !("error" in o) && o.topic === topic;
+}
+/** Le message d'un boitier passe-t-il ? Un boitier qui depasse son quota est ecarte (box-guard.ts), et ce qu'il a
+ *  laisse sur le broker sera efface. */
+export function admit(topic: string, bytes: number, retained: boolean, now: number): boolean {
+  const at = splitTopic(topic);
+  if (!at) return true;
+  if (!isBoxName(at.box)) return false;
+  if (boxBlock(at.box)) {
+    if (bytes > 0 && !isUnpairOrder(at.family, at.box, topic)) leftover(at.box, topic);
+    return false;
+  }
+  const reason = meterMessage(at.box, topic, bytes, retained, now, ownTopics.has(topic));
+  if (!reason) return true;
+  blockBox(at.box, reason, now);
+  if (bytes > 0) leftover(at.box, topic);   // celui-ci aussi : trop long, il n'a pas ete compte
+  markOffline(at.family, at.box);
+  for (const l of boxUpdateListeners) { try { l(at.family, at.box); } catch (e) { console.error("[mqtt relay] hook boitier:", e instanceof Error ? e.message : e); } }
+  return false;
+}
+export const eraseRetained = (topics: readonly string[]): void => { for (const t of topics) client?.publish(t, "", { qos: 0, retain: true }); };
+/** Coupe la connexion d'un boitier : le broker ferme l'ancienne session quand une autre prend le meme identifiant
+ *  (celui du boitier est son nom). Le boitier se rebranche seul et redit sa presence et ses appareils. */
+export function kickBox(box: string): Promise<boolean> {
+  if (!client) return Promise.resolve(false);
+  const c = mqtt.connect({ ...client.options, clientId: box, clean: true, reconnectPeriod: 0 });
+  return new Promise((done) => {
+    c.on("connect", () => { done(true); c.end(); });
+    c.on("error", (e: Error) => { console.error(`[garde] ${box} pas rebranche :`, e.message); c.end(true); });
+    c.on("close", () => done(false));   // sans effet si la connexion a abouti
+  });
+}
+
 const released = new Set<string>();   // boitiers oublies deja retires
 let client: MqttClient | null = null;
 function get(brokerUrl: string): MqttClient {
@@ -73,6 +122,7 @@ function get(brokerUrl: string): MqttClient {
   client.on("message", (t: string, p: Buffer, packet: { retain: boolean }) => {
     const now = Date.now();
     if (packet.retain) lastRetainedAt = now;   // le flot des retenus n'est pas retombe (voir relaySettled)
+    if (!admit(t, p.length, packet.retain, now)) return;
     const r = applyMessage(t, p.toString("utf8"), packet.retain, now);
     if (!r) return;
     for (const l of boxUpdateListeners) { try { l(r.family.id, r.box); } catch (e) { console.error("[mqtt relay] hook boitier:", e instanceof Error ? e.message : e); } }
@@ -115,8 +165,15 @@ export function startRelay(brokerUrl: string): void {
   });
 }
 
-/** Publie une commande deja verifiee (device-families.ts buildCommand). */
-export function publishCommand(topic: string, payload: string, retain: boolean): void {
+/** Publie une commande deja verifiee (device-families.ts buildCommand). Un boitier qui n'est pas admis ne recoit
+ *  rien : c'est ici le seul passage de toute commande. `evenRefused` : l'oubli et la mise a jour, qui restent ouverts
+ *  a une version non officielle (c'est par la qu'elle redevient admise). Pour un boitier ecarte, seul un ordre RETENU
+ *  a un sens : il le lira a son retour. */
+export function publishCommand(topic: string, payload: string, retain: boolean, evenRefused = false): void {
+  const at = splitTopic(topic);
+  const gate = at ? gateOf(at.family, at.box) : GATE.open;
+  if (gate !== GATE.open && !(evenRefused && (gate === GATE.unofficial || retain))) throw new Error(`carte non admise (${gate})`);
   if (!client) throw new Error("relais non démarré");
+  if (at) ownTopics.add(topic);
   client.publish(topic, payload, { qos: 1, retain });
 }
