@@ -65,14 +65,16 @@ export type GuardHooks = {
   apply: () => Promise<void>;
   /** Efface ce que le broker retient sur ces sujets. */
   erase: (topics: readonly string[]) => void;
-  /** Coupe la connexion de ce boitier, qui se rebranche et redit tout. */
-  kick: (box: string) => void;
+  /** Coupe la connexion de ce boitier, qui se rebranche et redit tout. Faux si la coupure n'a pas pu se faire. */
+  kick: (box: string) => Promise<boolean>;
 };
 let hooks: GuardHooks | null = null;
 /** Le temps que le broker ait relu son ACL : le signal rend la main avant. */
 let settleMs = 2000;
 let queue: Promise<void> = Promise.resolve();
-let pending = false;    // un changement pas encore applique : retente a chaque tour
+// un changement pas encore applique : retente a chaque tour. Vrai au demarrage : le fichier peut avoir ete ecrit sans
+// que le broker l'ait relu, et rien ne le dirait
+let pending = true;
 let settling = false;   // applique, mais peut-etre pas encore relu par le broker
 // A effacer pour chaque boitier ecarte, et boitiers leves a couper. JAMAIS avant que l'ACL soit en place : un vide
 // publie sur un sujet de commande est une commande (position vide = volet ferme), et la carte la recevrait encore.
@@ -96,7 +98,7 @@ function applySoon(): Promise<void> {
 function afterApply(): void {
   if (pending || settling || !hooks) return;
   for (const [box, topics] of toErase) { toErase.delete(box); if (blocks.has(box)) hooks.erase([...topics]); }
-  for (const box of toKick) { toKick.delete(box); if (!blocks.has(box)) hooks.kick(box); }
+  for (const box of toKick) { toKick.delete(box); if (!blocks.has(box)) void hooks.kick(box).then((ok) => { if (!ok) toKick.add(box); }); }   // manquee : au tour suivant
 }
 /** Un reste d'un boitier ecarte, vu par le relais. */
 export function leftover(box: string, topic: string): void {

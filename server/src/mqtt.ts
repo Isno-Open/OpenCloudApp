@@ -90,6 +90,7 @@ export function admit(topic: string, bytes: number, retained: boolean, now: numb
   const reason = meterMessage(at.box, topic, bytes, retained, now, ownTopics.has(topic));
   if (!reason) return true;
   blockBox(at.box, reason, now);
+  if (bytes > 0) leftover(at.box, topic);   // celui-ci aussi : trop long, il n'a pas ete compte
   markOffline(at.family, at.box);
   for (const l of boxUpdateListeners) { try { l(at.family, at.box); } catch (e) { console.error("[mqtt relay] hook boitier:", e instanceof Error ? e.message : e); } }
   return false;
@@ -97,11 +98,14 @@ export function admit(topic: string, bytes: number, retained: boolean, now: numb
 export const eraseRetained = (topics: readonly string[]): void => { for (const t of topics) client?.publish(t, "", { qos: 0, retain: true }); };
 /** Coupe la connexion d'un boitier : le broker ferme l'ancienne session quand une autre prend le meme identifiant
  *  (celui du boitier est son nom). Le boitier se rebranche seul et redit sa presence et ses appareils. */
-export function kickBox(box: string): void {
-  if (!client) return;
+export function kickBox(box: string): Promise<boolean> {
+  if (!client) return Promise.resolve(false);
   const c = mqtt.connect({ ...client.options, clientId: box, clean: true, reconnectPeriod: 0 });
-  c.on("connect", () => c.end());
-  c.on("error", (e: Error) => { console.error(`[garde] ${box} pas rebranche :`, e.message); c.end(true); });
+  return new Promise((done) => {
+    c.on("connect", () => { done(true); c.end(); });
+    c.on("error", (e: Error) => { console.error(`[garde] ${box} pas rebranche :`, e.message); c.end(true); });
+    c.on("close", () => done(false));   // sans effet si la connexion a abouti
+  });
 }
 
 const released = new Set<string>();   // boitiers oublies deja retires

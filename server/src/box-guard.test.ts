@@ -63,13 +63,24 @@ test("quota : vider un sujet ne libere sa place qu'une fois le sujet efface du b
 
 test("mise a l'ecart : au passage du relais, appliquee au broker, gardee, puis levee toute seule", async () => {
   const log: string[] = [];
-  let fail = false;
+  let fail = false, broken = true;
   const applies = (): string[] => log.filter((l) => l.startsWith("acl"));
   g.startBoxGuard({
     apply: async () => { if (fail) throw new Error("superviseur absent"); await new Promise((r) => setTimeout(r, 5)); log.push(`acl ${g.blockedBoxes().join()}`); },
     erase: (topics) => { if (topics.length) log.push(`efface ${topics.length}${topics.some((x) => x.endsWith("/oubli")) ? " OUBLI" : ""}`); },
-    kick: (box) => { log.push(`coupe ${box}`); },
+    kick: async (box) => { log.push(`coupe ${box}${broken ? " manquee" : ""}`); return !broken; },
   }, 1);
+  await g.releaseDue(T0);
+  assert.deepEqual(log, ["acl "], "au demarrage, l'ACL est relue meme sans changement");
+  log.length = 0;
+  // un sujet trop long, retenu, est efface lui aussi : resservi plus tard, il ferait ecarter la carte de nouveau
+  const long = `${ROOT}/bavarde/${"x".repeat(g.TOPIC_MAX)}`;
+  assert.equal(admit(long, 5, false, T0), false);
+  await new Promise((r) => setTimeout(r, 40));
+  assert.deepEqual(log, ["acl bavarde", "efface 1"]);
+  broken = false;
+  await g.releaseDue(T0 + g.BLOCK_MS);
+  log.length = 0; broken = true;
   applyFacts(f, "mauvais", [{ fact: FACT.presence, online: true }], T0);
   for (let i = 0; i < g.QUOTA.topics; i++) assert.equal(admit(i ? `${ROOT}/mauvais/s/${i}` : `${ROOT}/mauvais`, 5, false, T0), true);
   assert.equal(admit(`${ROOT}/mauvais/s/trop`, 5, false, T0), false, "le sujet sans chemin compte aussi");
@@ -78,7 +89,8 @@ test("mise a l'ecart : au passage du relais, appliquee au broker, gardee, puis l
   assert.equal(admit(`${ROOT}/relay/s/1`, 5, false, T0), false);
   assert.equal(admit(`${ROOT}/a b/s/1`, 5, false, T0), false);
   assert.equal(deviceOnline(FAM, "mauvais"), false, "hors ligne des l'ecart : son testament ne passera pas");
-  await g.releaseDue(T0 - 1).catch(() => {});
+  await new Promise((r) => setImmediate(r));   // l'ACL est en cours d'application : un tour de garde tombe la
+  await g.releaseDue(T0 - 1);
   assert.equal(log.findIndex((l) => l.startsWith("efface")) > log.findIndex((l) => l.startsWith("acl")), true, "l'ACL d'abord : avant elle, la carte recevrait des commandes vides");
   await new Promise((r) => setTimeout(r, 40));
   assert.deepEqual(log, ["acl mauvais", `efface ${g.QUOTA.topics + 1}`], "une seule fois, et personne n'est coupe");
@@ -100,7 +112,11 @@ test("mise a l'ecart : au passage du relais, appliquee au broker, gardee, puis l
   assert.equal(applies().length, 1);
   fail = false;
   await g.releaseDue(T0 + g.BLOCK_MS + 1);
-  assert.deepEqual(log.slice(-2), ["acl ", "coupe mauvais"], "ACL retentee au tour suivant, puis cette carte seule est rebranchee");
+  assert.deepEqual(log.slice(-2), ["acl ", "coupe mauvais manquee"], "ACL retentee au tour suivant, puis cette carte seule est rebranchee");
+  broken = false;
+  await g.releaseDue(T0 + g.BLOCK_MS + 2);
+  await g.releaseDue(T0 + g.BLOCK_MS + 3);
+  assert.deepEqual(log.slice(-2), ["coupe mauvais manquee", "coupe mauvais"], "coupure manquee : retentee une fois, pas plus");
   assert.equal(g.gateOf(FAM, "mauvais"), g.GATE.open);
   assert.deepEqual(await store.listBoxBlocks(), []);
 });
