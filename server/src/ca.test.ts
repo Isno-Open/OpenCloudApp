@@ -28,3 +28,7 @@ test("le cert est bien signé par la CA (openssl verify)", () => {
   const f = join(dir, "v.crt"); writeFileSync(f, b.cert);
   assert.match(execFileSync("openssl", ["verify", "-CAfile", join(dir, "ca.crt"), f], { encoding: "utf8" }), /OK/);
 });
+test("jamais de certificat au nom du relais, ni d'un nom qui changerait le sujet", () => {
+  for (const id of ["relay", "RELAY", "", "opf-1/OU=x", "opf-1/CN=relay", "a=b", "a b", "+", "#", "opf-1\nx", "-subj", "a".repeat(65)])
+    assert.throws(() => issueDeviceCert(id), /refusé/, JSON.stringify(id));
+});

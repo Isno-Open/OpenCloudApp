@@ -5,10 +5,15 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PKI_FILES } from "./pki.js";
+import { PKI_FILES, RELAY_CN } from "./pki.js";
+
+/** Nom qu'un certificat de boîtier peut porter : un segment simple. Un « / » ou un « = » ajouterait un champ au sujet
+ *  (openssl -subj) et changerait le CN, un « + » ou un « # » deviendrait un joker de topic. */
+const DEVICE_CN_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
 /** Émet {ca, cert, key} pour un device. Le CN = deviceId = segment d'isolation de l'ACL du broker. */
 export function issueDeviceCert(deviceId: string): { ca: string; cert: string; key: string } {
+  if (!DEVICE_CN_RE.test(deviceId) || deviceId.toLowerCase() === RELAY_CN) throw new Error("identifiant de boîtier refusé");
   const wd = mkdtempSync(join(tmpdir(), "ael-"));
   try {
     const key = join(wd, "d.key"), csr = join(wd, "d.csr"), crt = join(wd, "d.crt");
