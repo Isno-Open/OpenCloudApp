@@ -9,6 +9,7 @@ import { startRelay } from '@opencloudapp/core/mqtt.js';
 import { loadConfig, applyStoreEnv } from '@opencloudapp/core/config.js';
 import { ensureCA, ensureRelayCert } from '@opencloudapp/core/pki.js';
 import { prepareBroker, brokerInternal } from '#lib/server/broker.ts';
+import { startOfficialVersions } from '@opencloudapp/core/official-versions.js';
 import { loadPlugins, enabledPlugins } from '@opencloudapp/core/plugins.js';
 import { startGoogleReporting, startGoogleUnlinking } from '#lib/server/google-report.ts';
 
@@ -34,6 +35,7 @@ export function boot(): Promise<void> {
       const internal = await brokerInternal();
       if ('error' in internal) log('relais', internal.error); else startRelay(internal.url);
     } catch (e) { log('broker/relais', e); }
+    startOfficialVersions();   // versions publiees des familles (inactif sans regle dans la configuration)
     startGoogleReporting();   // Report State vers Google sur mise a jour d'un boitier (inactif sans cle HomeGraph)
   })();
   return started;

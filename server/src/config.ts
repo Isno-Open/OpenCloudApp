@@ -37,6 +37,8 @@ export type PortalConfig = {
   offers?: unknown;
   // Sources de plugins ajoutees par l'operateur (adresses https de catalogues), en plus du catalogue ISNO.
   pluginSources?: string[];
+  // Versions officielles exigees a partir d'une date, par famille de boitiers (official-versions.ts). Absent : aucune.
+  officialVersions?: unknown;
   // Messagerie (SMTP), validee par mail.ts. Absente : invitation et mot de passe oublie masques.
   smtp?: unknown;
 };

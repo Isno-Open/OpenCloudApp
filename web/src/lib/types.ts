@@ -2,6 +2,7 @@
 // pas des chaines ecrites a la main (regle « pas de texte litteral dans le code »). Le cloud ne recode
 // pas les types : ils viennent de ce que le DEVICE declare (profiles.json cote firmware).
 
+import type { OfficialNotice } from '@opencloudapp/core/official-versions.js';
 import type { KindDecl, ControlValue, BoxListDecl, ListItem } from '@opencloudapp/core/family-contract.js';
 import type { ListOptions } from '@opencloudapp/core/record-list.js';
 import type { SettingValue } from '@opencloudapp/core/plugin-contract.js';
@@ -55,6 +56,8 @@ export type Boitier = {
   /** installation du firmware en cours (boitier en ligne), avec son avancement en % s'il le donne ;
    *  null : aucune */
   installing: { percent: number | null } | null;
+  /** version que le projet n'a pas publiee, et jusqu'a quand ce cloud l'accepte ; null : rien a dire */
+  unofficial: OfficialNotice | null;
   count: number;         // nombre d'appareils
   /** reseau et sante, en lecture seule, tels que le boitier les publie (fait « boitier » de sa famille) */
   wifi?: { ssid: string | null; ip: string | null; rssiDbm: number | null };

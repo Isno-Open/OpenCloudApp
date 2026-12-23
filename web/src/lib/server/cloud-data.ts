@@ -5,6 +5,7 @@ import { listDevices, countDevices, findDevice, getAccount } from '@opencloudapp
 import { deviceOnline } from '@opencloudapp/core/mqtt.js';
 import { familyById, boxState, homeDeviceCount, compareDevices, missingFeature, type DeviceState, type BoxState } from '@opencloudapp/core/device-families.js';
 import { KIND_PLACE } from '@opencloudapp/core/family-contract.js';
+import { noticeFor } from '@opencloudapp/core/official-versions.js';
 import { isNewerVersion } from '@opencloudapp/core/version.js';
 import type { Appareil, Boitier, Account } from '#lib/types.ts';
 import type { AdminBox, AdminBoxDetail } from '#lib/users-view.ts';
@@ -32,6 +33,7 @@ const boitierOf = (d: { deviceId: string; name: string; firmware: string; lastSe
     id: d.deviceId, familyKnown: !!familyById(d.firmware), reorderable: !!familyById(d.firmware)?.reorder, name: d.name, firmware: st?.firmware ?? d.firmware,
     online: deviceOnline(d.firmware, d.deviceId), cloudDisabled: st?.disabled === true, updateAvailable: !!st?.latest && !!st.firmware && isNewerVersion(st.latest, st.firmware),
     installing: installingOf(st, deviceOnline(d.firmware, d.deviceId)),
+    unofficial: noticeFor(d.firmware, d.deviceId, st?.firmware ?? null),
     count: countHome(d.firmware, st?.devices), lastSeenAt: d.lastSeenAt ?? null,
     // la liste affichee est celle que le boitier a publiee, jamais une copie gardee par le portail ;
     // l'onglet existe des que la famille la declare (vide et non modifiable tant qu'il ne l'a pas publiee) ;
