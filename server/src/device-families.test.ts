@@ -1,7 +1,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { CONTROL, FACT, EVENT_LEVEL, FAMILY_CONTRACT, BOX_FILE_TYPE, UPDATE_PERCENT_MAX, type FamilyDecl, type FamilyMessage, type Fact } from "./family-contract.js";
-import { asFamily, registerDeviceFamily, clearDeviceFamilies, applyMessage, applyFacts, buildCommand, boxState, familyById, onFamilyRegistered, buildFileRequest, awaitBoxFile, BOX_FILE_MAX, buildUnpair, buildBoxName, type BoxState } from "./device-families.js";
+import { asFamily, registerDeviceFamily, clearDeviceFamilies, applyMessage, applyFacts, buildCommand, boxState, familyById, onFamilyRegistered, buildFileRequest, awaitBoxFile, BOX_FILE_MAX, BOX_DEVICES_CAP, homeDeviceCount, buildUnpair, buildBoxName, type BoxState } from "./device-families.js";
 import { isLiveActivity, isSettled } from "./mqtt.js";
 
 // Petite famille de test : « store » publie `<boitier>/en_ligne` et `<boitier>/store/<id>/{type,pos,etat}` ;
@@ -570,4 +570,35 @@ test("un etat arrive AVANT l'annonce de son appareil n'est pas perdu (messages r
   // un appareil retire emporte son etat en attente
   applyFacts(f, "b9", [{ fact: FACT.state, device: "Bureau", control: "pos", value: 10 }, { fact: FACT.gone, device: "Bureau" }, { fact: FACT.device, device: "Bureau", kind: "store", name: "Bureau" }], 0);
   assert.equal(boxState("famille-test", "b9")!.devices.get("Bureau")!.values.size, 0);
+});
+
+test("nombre d'appareils : borne par la famille, dite une fois, et ceux deja la restent", () => {
+  clearDeviceFamilies();
+  assert.throws(() => asFamily({ ...STORE, devicesMax: 0 }), /devicesMax/);
+  assert.throws(() => asFamily({ ...STORE, devicesMax: BOX_DEVICES_CAP + 1 }), /devicesMax/, "une famille ne depasse pas la borne du coeur");
+  const k = STORE.kinds[0]!;
+  registerDeviceFamily({ ...STORE, devicesMax: 2, kinds: [...STORE.kinds, { ...k, id: "telecommande", place: "box", group: { fr: "Télécommandes", en: "Remotes" } }] });
+  const f = familyById("famille-test")!;
+  const add = (device: string, kind = "store", uid?: string) => applyFacts(f, "b-plein", [{ fact: FACT.device, device, kind, ...(uid ? { uid } : {}) }], 0);
+  const names = (): string[] => [...boxState("famille-test", "b-plein")!.devices.keys()];
+  assert.deepEqual([add("a", "store", "a"), add("b")], [[], []]);
+  assert.match(add("c")[0] ?? "", /maximum/);
+  assert.deepEqual(add("d"), [], "le refus ne se repete pas au journal");
+  assert.deepEqual(names(), ["a", "b"]);
+  assert.deepEqual(add("b"), [], "un appareil deja la s'annonce encore");
+  assert.deepEqual(add("a2", "store", "a"), [], "renomme : il garde sa place");
+  assert.deepEqual(add("t1", "telecommande"), [], "les telecommandes de la page du boitier se comptent a part");
+  assert.deepEqual(names(), ["b", "a2", "t1"]);
+  assert.equal(homeDeviceCount("famille-test", "b-plein"), 2, "« N appareils » ne compte pas les telecommandes");
+  applyFacts(f, "b-plein", [{ fact: FACT.gone, device: "b" }], 0);
+  assert.deepEqual(add("c"), [], "une place liberee sert au suivant");
+  // sans borne declaree, et pour les types de la page du boitier : celle du coeur
+  for (let i = 0; i < BOX_DEVICES_CAP + 10; i++) add(`r${i}`, "telecommande");
+  assert.equal(names().filter((n) => /^[rt]\d/.test(n)).length, BOX_DEVICES_CAP);
+});
+
+test("broker : la taille maximale d'un message laisse passer le plus gros fichier d'un boitier, et rien de plus", async () => {
+  const { readFileSync } = await import("node:fs");
+  const conf = readFileSync("../config/mosquitto.conf", "utf8");
+  assert.equal(Number(/^message_size_limit (\d+)$/m.exec(conf)?.[1]), BOX_FILE_MAX);
 });

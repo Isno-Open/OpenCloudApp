@@ -308,11 +308,14 @@ export function asFamily(v: unknown): FamilyDecl {
   if (typeof read !== "function" || typeof command !== "function") throw new Error(`famille ${id} : read() et command() requis`);
   if (configure !== undefined && typeof configure !== "function") throw new Error(`famille ${id} : configure() doit etre une fonction`);
   if (configure === undefined && kinds.some((k) => k.settings?.length)) throw new Error(`famille ${id} : des reglages sans configure()`);
+  const devicesMax = v.devicesMax;
+  if (devicesMax !== undefined && (!isNum(devicesMax) || !Number.isInteger(devicesMax) || devicesMax < 1 || devicesMax > BOX_DEVICES_CAP))
+    throw new Error(`famille ${id} : devicesMax entier de 1 a ${BOX_DEVICES_CAP}`);
   // un choix d'appareils ne nomme que des types de la famille
   for (const k of kinds) for (const st of k.settings ?? []) if (st.kind === DEVICE_SETTING.devices)
     for (const t of st.kinds) if (!kinds.some((x) => x.id === t)) throw new Error(`famille ${id}, type ${k.id}/reglage ${st.key} : type « ${t} » inconnu`);
   const decl: FamilyDecl = {
-    id, label: v.label, icon, contract: FAMILY_CONTRACT, topicRoot: v.topicRoot, kinds, ...(boxControls.length ? { boxControls } : {}), ...(boxFiles.length ? { boxFiles } : {}), ...(boxLists.length ? { boxLists } : {}), ...(features.length ? { features } : {}),
+    id, label: v.label, icon, contract: FAMILY_CONTRACT, topicRoot: v.topicRoot, kinds, ...(devicesMax !== undefined ? { devicesMax } : {}), ...(boxControls.length ? { boxControls } : {}), ...(boxFiles.length ? { boxFiles } : {}), ...(boxLists.length ? { boxLists } : {}), ...(features.length ? { features } : {}),
     read: (msg) => read.call(v, msg) as readonly Fact[],
     command: (target, control, value) => command.call(v, target, control, value) as ReturnType<FamilyDecl["command"]>,
     ...(typeof configure === "function" ? { configure: (target: Required<CommandTarget>, values: Readonly<Record<string, SettingValue>>) => configure.call(v, target, values) as ReturnType<NonNullable<FamilyDecl["configure"]>> } : {}),
@@ -373,12 +376,32 @@ export type BoxState = { online: boolean | null; disabled: boolean; forgotten: b
   health: BoxHealth; network: BoxNetwork; devices: Map<string, DeviceState>; events: BoxEvent[];
   /** etats arrives AVANT l'annonce de leur appareil (par appareil, puis par controle), en attente de celle-ci */
   early: Map<string, Map<string, ControlValue>>;
+  /** a deja annonce plus d'appareils qu'il n'en a le droit : le refus n'est plus repete au journal */
+  full: boolean;
   /** listes du boitier (boxLists), par identifiant, telles qu'il les a publiees */
   lists: Map<string, BoxListState> };
 /** Une liste du boitier : ses elements (null tant qu'il ne l'a pas publiee) et les options de ses choix. */
 export type BoxListState = { items: readonly ListItem[] | null; options: ListOptions };
 /** Bornes de l'attente : un boitier qui publierait des etats sans jamais annoncer d'appareil ne remplit pas la memoire. */
 const EARLY_DEVICES_MAX = 64, EARLY_CONTROLS_MAX = 16;
+/** Plus grand nombre d'appareils qu'un boitier peut annoncer, a l'accueil d'une part, sur sa page (telecommandes,
+ *  horaires) d'autre part. Le cloud est ouvert aux firmwares modifies : sans cette borne, une seule carte pourrait
+ *  remplir la memoire du serveur pour tout le monde. Une famille declare moins (devicesMax), jamais plus. */
+export const BOX_DEVICES_CAP = 64;
+const onBoxPage = (f: FamilyDecl, kindId: string): boolean => f.kinds.find((k) => k.id === kindId)?.place === KIND_PLACE.box;
+const countDevices = (f: FamilyDecl, s: BoxState, boxPage: boolean): number =>
+  [...s.devices.values()].filter((d) => onBoxPage(f, d.kind) === boxPage).length;
+/** Cet appareil de plus tient-il ? Un type inconnu compte comme un appareil de l'accueil. */
+const hasRoom = (f: FamilyDecl, s: BoxState, kindId: string): boolean => {
+  const boxPage = onBoxPage(f, kindId);
+  return countDevices(f, s, boxPage) < (boxPage ? BOX_DEVICES_CAP : f.devicesMax ?? BOX_DEVICES_CAP);
+};
+/** Ce qu'on annonce comme « N appareils » : ceux de l'accueil (volets, portails), sans les telecommandes ni les
+ *  horaires de la page du boitier. */
+export function homeDeviceCount(family: string, box: string): number {
+  const f = familyById(family), s = boxState(family, box);
+  return f && s ? countDevices(f, s, false) : 0;
+}
 const boxes = new Map<string, BoxState>();
 const key = (family: string, box: string): string => `${family}/${box}`;
 export const boxState = (family: string, box: string): BoxState | null => boxes.get(key(family, box)) ?? null;
@@ -496,7 +519,7 @@ export function applyFacts(f: FamilyDecl, box: string, facts: unknown, now: numb
   const refused: string[] = [];
   if (!Array.isArray(facts)) return ["read() n'a pas rendu une liste"];
   let s = boxes.get(key(f.id, box));
-  if (!s) { s = { online: null, disabled: false, forgotten: false, firmware: null, board: null, latest: null, trial: null, previous: null, update: null, actions: new Map(), features: new Map(), health: {}, network: {}, devices: new Map(), early: new Map(), lists: new Map(), events: [] }; boxes.set(key(f.id, box), s); }
+  if (!s) { s = { full: false, online: null, disabled: false, forgotten: false, firmware: null, board: null, latest: null, trial: null, previous: null, update: null, actions: new Map(), features: new Map(), health: {}, network: {}, devices: new Map(), early: new Map(), lists: new Map(), events: [] }; boxes.set(key(f.id, box), s); }
   for (const x of facts) {
     if (!isObj(x)) { refused.push("fait : objet attendu"); continue; }
     switch (x.fact) {
@@ -526,6 +549,12 @@ export function applyFacts(f: FamilyDecl, box: string, facts: unknown, now: numb
         // ce qu'on savait de lui : sous cet identifiant de boitier, sinon sous celui qu'il vient de quitter
         // (sa position, ses reglages et son rang le suivent, le boitier ne les republie pas forcement)
         const prev = here ?? moved;
+        if (!prev && !hasRoom(f, s, x.kind)) {
+          // dit une fois, pas a chaque annonce : une carte qui insiste ne doit pas non plus remplir le journal
+          if (!s.full) refused.push(`appareil refuse, le boitier en a deja le maximum (${x.device})`);
+          s.full = true;
+          break;
+        }
         // identite : gardee telle quelle tant que l'appareil annonce le meme identifiant stable, reprise de
         // l'ancien s'il vient d'etre renomme (meme si ce n'etait pas son identifiant stable). Sinon (nouvel
         // appareil) son identifiant stable s'il est libre, a defaut son identifiant de boitier. Les deux deja
@@ -558,7 +587,7 @@ export function applyFacts(f: FamilyDecl, box: string, facts: unknown, now: numb
         break;
       }
       case FACT.gone:
-        if (typeof x.device === "string" && NAME_RE.test(x.device)) { s.devices.delete(x.device); s.early.delete(x.device); } else refused.push("disparu : identifiant invalide");
+        if (typeof x.device === "string" && NAME_RE.test(x.device)) { s.devices.delete(x.device); s.early.delete(x.device); s.full = false; } else refused.push("disparu : identifiant invalide");
         break;
       case FACT.state: {
         const d = typeof x.device === "string" ? s.devices.get(x.device) : undefined;

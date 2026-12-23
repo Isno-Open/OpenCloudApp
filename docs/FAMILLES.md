@@ -31,6 +31,7 @@ api.registerDeviceFamily({
   contract: 1,                            // version du contrat suivie ; le portail refuse une autre
   topicRoot: "openprofalux",              // racine des topics (ACL et abonnement)
   kinds: [ /* types d'appareils et leurs cartes, plus bas */ ],
+  devicesMax: 24,                         // appareils par boîtier, comme son firmware (64 au plus, et par défaut)
   read(msg) { /* ce que publie un boîtier -> des faits, plus bas */ },
   command(target, control, value) { /* une commande -> un message, plus bas */ },
 });

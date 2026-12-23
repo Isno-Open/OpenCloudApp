@@ -3,7 +3,7 @@
 // (device-families.ts). La famille d'un boitier est celle qu'il a declaree a l'enrolement (firmware).
 import { listDevices, countDevices, findDevice, getAccount } from '@opencloudapp/core/store.js';
 import { deviceOnline } from '@opencloudapp/core/mqtt.js';
-import { familyById, boxState, compareDevices, missingFeature, type DeviceState, type BoxState } from '@opencloudapp/core/device-families.js';
+import { familyById, boxState, homeDeviceCount, compareDevices, missingFeature, type DeviceState, type BoxState } from '@opencloudapp/core/device-families.js';
 import { KIND_PLACE } from '@opencloudapp/core/family-contract.js';
 import { isNewerVersion } from '@opencloudapp/core/version.js';
 import type { Appareil, Boitier, Account } from '#lib/types.ts';
@@ -67,7 +67,7 @@ export async function adminBoxes(accountId: string): Promise<AdminBox[]> {
       updateAvailable: !!st?.latest && !!st.firmware && isNewerVersion(st.latest, st.firmware), trial: st?.trial === true,
       online: deviceOnline(d.firmware, d.deviceId), cloudDisabled: st?.disabled === true,
       lastSeenAt: d.lastSeenAt ?? null, pairedAt: d.pairedAt ?? null,
-      devices: st?.devices.size ?? 0, rssiDbm: st?.health.rssiDbm ?? null, minFreeHeap: st?.health.minFreeHeap ?? null,
+      devices: homeDeviceCount(d.firmware, d.deviceId), rssiDbm: st?.health.rssiDbm ?? null, minFreeHeap: st?.health.minFreeHeap ?? null,
       uptimeS: st?.health.uptimeS ?? null, lastReset: st?.health.lastReset ?? null,
       alerts: (st?.events ?? []).filter((e) => e.level === EVENT_LEVEL.alert).slice(0, ADMIN_ALERTS).map((e) => ({ at: e.at, text: e.text })),
     };
