@@ -47,7 +47,10 @@ export function officialNotice(rule: OfficialRule | null, box: string, version: 
 const PER_PAGE = 100, PAGES_MAX = 10, REFRESH_MS = 60 * 60 * 1000, TIMEOUT_MS = 5000;
 /** Devant une version inconnue, la liste est relue avant d'accuser, au plus une fois par ce delai. */
 export const RECHECK_MS = 5 * 60 * 1000;
-const triedAt = new Map<string, number>();
+const triedAt = new Map<string, number>(), readAt = new Map<string, number>();
+/** Premiere annonce de chaque version inconnue. Borne : au-dela, on repart de zero (un simple delai de plus). */
+const firstSeen = new Map<string, number>();
+const FIRST_SEEN_MAX = 500;
 const lists = new Map<string, ReadonlySet<string>>();
 let timer: NodeJS.Timeout | null = null;
 
@@ -77,7 +80,7 @@ async function refresh(): Promise<void> {
 /** Relit la liste d'une famille. En echec : la derniere connue reste. */
 async function reload(family: string, rule: OfficialRule, now: number, get: typeof fetch = fetch): Promise<void> {
   triedAt.set(family, now);
-  try { lists.set(family, await fetchPublished(rule.releasesUrl, get)); }
+  try { lists.set(family, await fetchPublished(rule.releasesUrl, get)); readAt.set(family, now); }
   catch (e) { console.error(`[versions] ${family} :`, e instanceof Error ? e.message : e); }
 }
 /** Relit les versions publiees au demarrage puis chaque heure (une version neuve est vite reconnue). */
@@ -95,14 +98,18 @@ export async function checkedNotice(rule: OfficialRule | null, family: string, b
   if (rule && seen() && now - (triedAt.get(family) ?? 0) >= RECHECK_MS) await reload(family, rule, now, get);
   return seen();
 }
-/** La date est passee et la version n'est pas officielle : le portail ne commande plus ce boitier. Repond tout de
- *  suite, d'apres la liste connue ; si elle date, elle est relue pour la fois suivante (version toute neuve). */
+/** La date est passee et la version n'est pas officielle : le portail ne commande plus ce boitier. Une version qui
+ *  vient d'apparaitre n'est jugee que sur une liste lue APRES sa premiere annonce (elle vient peut-etre de sortir) :
+ *  d'ici la, le boitier reste admis. */
 export function refusedSince(family: string, box: string, version: string | null, now: number = Date.now()): boolean {
   let rule: OfficialRule | null;
   try { rule = officialRule(loadConfig()?.officialVersions, family); } catch { return false; }
   if (officialNotice(rule, box, version, lists.get(family) ?? null, now)?.refused !== true) return false;
   void checkedNotice(rule, family, box, version, now);
-  return true;
+  const k = `${family}\n${version}`;
+  let seen = firstSeen.get(k);
+  if (seen === undefined) { if (firstSeen.size >= FIRST_SEEN_MAX) firstSeen.clear(); firstSeen.set(k, seen = now); }
+  return (readAt.get(family) ?? 0) >= seen;
 }
 /** L'avis pour un boitier de cette instance. */
 export async function noticeFor(family: string, box: string, version: string | null): Promise<OfficialNotice | null> {
@@ -112,4 +119,4 @@ export async function noticeFor(family: string, box: string, version: string | n
   return checkedNotice(rule, family, box, version);
 }
 /** Pour les essais : pose la liste connue d'une famille, lue a cette date. */
-export function setPublished(family: string, versions: readonly string[], at: number): void { lists.set(family, new Set(versions)); triedAt.set(family, at); }
+export function setPublished(family: string, versions: readonly string[], at: number): void { lists.set(family, new Set(versions)); triedAt.set(family, at); readAt.set(family, at); }

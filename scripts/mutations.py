@@ -37,14 +37,21 @@ MUTATIONS = [
     ("server/src/plugins.ts", "    data: pluginData(id),", "    data: pluginData(\"autre\"),"),
     ("server/src/plugins.ts", "    registerPage: (decl) => registerPage(id, decl),", "    registerPage: () => {},"),
     ("server/src/plugins.ts", "    notify: (acc, n) => notifyAccount(id, acc, n),", "    notify: async () => 0,"),
-    # garde des boitiers : quota compte au passage, ACL, commandes, mise a l'ecart gardee
-    ("server/src/mqtt.ts", "const reason = meterMessage(at.box, at.path, empty, retained, now);", "const reason = null as ReturnType<typeof meterMessage>;"),
-    ("server/src/mqtt.ts", "if (gate === GATE.blocked || (gate === GATE.unofficial && !evenUnofficial)) throw", "if (gate === GATE.blocked && !evenUnofficial) throw"),
+    # garde des boitiers : quota compte au passage, noms, ACL, commandes, mise a l'ecart gardee puis levee
+    ("server/src/mqtt.ts", "if (gate !== GATE.open && !(evenRefused && (gate === GATE.unofficial || retain))) throw", "if (gate !== GATE.open && !evenRefused) throw"),
     ("server/src/mqtt.ts", "deviceOnline(family, box) && gateOf(family, box) === GATE.open;", "deviceOnline(family, box);"),
+    ("server/src/mqtt.ts", "  if (!isBoxName(at.box)) return false;\n", ""),
+    ("server/src/mqtt.ts", "  markOffline(at.family, at.box);\n", "  void markOffline;\n"),
+    ("server/src/box-guard.ts", "m.topics.size + m.cleared.size > QUOTA.topics", "m.topics.size > QUOTA.topics"),
+    ("server/src/box-guard.ts", " || m.bytes > QUOTA.bytesPerMinute", ""),
     ("server/src/box-guard.ts", "  store.saveBoxBlock(b).catch(", "  Promise.resolve().catch("),
-    ("server/src/box-guard.ts", "  if (due.length || pending) await applySoon();", "  if (due.length) await applySoon();"),
-    ("server/src/broker-config.ts", "      if (!BOX_ID_RE.test(b) || b === RELAY_USER) throw", "      if (!BOX_ID_RE.test(b)) throw"),
+    ("server/src/box-guard.ts", "  if (restart || pending) await applySoon(restart);", "  if (restart) await applySoon(restart);"),
+    ("server/src/box-guard.ts", "if (isBoxName(b.deviceId)) blocks.set", "blocks.set"),
+    ("server/src/broker-config.ts", "[...new Set(blocked)].filter(isBoxName).sort()", "[...new Set(blocked)].sort()" ),
     ("server/src/account-actions.ts", "r.retain, update); }", "r.retain); }"),
+    ("server/src/official-versions.ts", "return (readAt.get(family) ?? 0) >= seen;", "return seen > 0;"),
+    # certificat d'un boitier : jamais au nom du relais ni d'un nom qui change le sujet
+    ("server/src/ca.ts", "  if (!DEVICE_CN_RE.test(deviceId) || deviceId.toLowerCase() === RELAY_CN) throw new Error(\"identifiant de boîtier refusé\");\n", "  void DEVICE_CN_RE; void RELAY_CN;\n"),
     # fonctions du firmware : une liste qui en exige une n'est pas envoyee a un boitier qui ne la gere pas
     ("server/src/device-families.ts", "  const missing = missingFeature(f, box, decl);", "  const missing = null as FeatureDecl | null;"),
     ("server/src/device-families.ts", "  for (const l of boxLists) if (l.requires", "  for (const l of boxLists.slice(0, 0)) if (l.requires"),

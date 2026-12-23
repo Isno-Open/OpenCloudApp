@@ -16,10 +16,11 @@ export async function brokerInternal(): Promise<{ host: string; url: string } | 
 }
 
 const writeConfig = (): boolean => writeBrokerConfig(deviceFamilies().map((f) => f.topicRoot), blockedBoxes());
-/** Reecrit l'ACL (boitiers ecartes ou admis de nouveau) et la fait relire par le broker, sans couper personne. */
-export async function applyBlockedBoxes(): Promise<void> {
+/** Reecrit l'ACL et l'applique. Un boitier ecarte : le broker la relit, sans couper personne. Un boitier admis de
+ *  nouveau : il redemarre, pour que ce boitier se reconnecte et redise tout. */
+export async function applyBlockedBoxes(restart: boolean): Promise<void> {
   writeConfig();
-  const r = await reloadModule(BROKER_MODULE);
+  const r = await (restart ? restartModule : reloadModule)(BROKER_MODULE);
   if (!r.ok) throw new Error(r.error);
 }
 

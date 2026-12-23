@@ -15,7 +15,7 @@ export type { ListItem };
 export const LIST_WAIT_MS = 20_000;
 
 /** Le relais : le vrai, ou un faux dans les essais. */
-export type RelayIo = { publish: (topic: string, payload: string, retain: boolean, evenUnofficial?: boolean) => void; online: (family: string, box: string) => boolean };
+export type RelayIo = { publish: (topic: string, payload: string, retain: boolean, evenRefused?: boolean) => void; online: (family: string, box: string) => boolean };
 const RELAY: RelayIo = { publish: publishCommand, online: deviceUsable };
 
 /** Un ordre du compte `account` a un appareil de l'un de SES boitiers (ou au boitier entier). Publie, il est

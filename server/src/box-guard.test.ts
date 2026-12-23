@@ -16,7 +16,7 @@ const { registerDeviceFamily, familyById, applyFacts, asFamily } = await import(
 const { FACT, FAMILY_CONTRACT, CONTROL } = await import("./family-contract.js");
 const { setPublished } = await import("./official-versions.js");
 const { brokerAcl } = await import("./broker-config.js");
-const { publishCommand, admit, deviceUsable } = await import("./mqtt.js");
+const { publishCommand, admit, deviceUsable, deviceOnline } = await import("./mqtt.js");
 const { sendCommandFor } = await import("./account-actions.js");
 
 registerDeviceFamily(asFamily({ id: FAM, label: { fr: "F", en: "F" }, icon: { glyph: "F" }, contract: FAMILY_CONTRACT, topicRoot: ROOT,
@@ -26,31 +26,52 @@ registerDeviceFamily(asFamily({ id: FAM, label: { fr: "F", en: "F" }, icon: { gl
 const f = familyById(FAM)!;
 const T0 = Date.parse("2026-12-23T12:00:00Z"), AFTER = Date.parse("2027-01-15T12:00:00Z");
 
-test("quota : un usage normal passe, le debit et le nombre de sujets sont bornes", () => {
-  for (let i = 0; i < 300; i++) assert.equal(g.meterMessage("normal", `s/${i}`, false, true, T0), null);
-  for (let i = 0; i < g.QUOTA.messagesPerMinute; i++) assert.equal(g.meterMessage("limite", "etat", false, false, T0 + i), null);
-  assert.equal(g.meterMessage("limite", "etat", false, false, T0 + 59_000), g.BLOCK_REASON.rate);
-  assert.equal(g.meterMessage("limite", "etat", false, false, T0 + 61_000), null, "la minute suivante repart de zero");
-  for (let i = 0; i < g.QUOTA.messagesPerMinute + 10; i++) assert.equal(g.meterMessage("retenus", "etat", false, true, T0), null, "un retenu resservi n'est pas un message emis");
-  for (let i = 0; i < g.QUOTA.topics; i++) assert.equal(g.meterMessage("sujets", `s/${i}`, false, true, T0), null);
-  g.meterMessage("sujets", "s/0", true, false, T0);
-  assert.equal(g.meterMessage("sujets", "s/neuf", false, false, T0), null, "un sujet efface laisse sa place");
-  assert.equal(g.meterMessage("sujets", "s/trop", false, false, T0), g.BLOCK_REASON.topics);
+test("quota : un usage normal passe ; debit, octets et nombre de sujets sont bornes", () => {
+  for (let i = 0; i < 300; i++) assert.equal(g.meterMessage("normal", `s/${i}`, 10, true, T0), null);
+  for (let i = 0; i < g.QUOTA.messagesPerMinute; i++) assert.equal(g.meterMessage("limite", "etat", 10, false, T0 + i), null);
+  assert.equal(g.meterMessage("limite", "etat", 10, false, T0 + 59_000), g.BLOCK_REASON.rate);
+  assert.equal(g.meterMessage("limite", "etat", 10, false, T0 + 61_000), null, "la minute suivante repart de zero");
+  for (let i = 0; i < g.QUOTA.messagesPerMinute + 10; i++) assert.equal(g.meterMessage("retenus", "etat", 10, true, T0), null, "un retenu resservi n'est pas un message emis");
+  let seen: string | null = null;
+  for (let i = 0; i < 200 && !seen; i++) seen = g.meterMessage("lourd", "etat", 65536, false, T0);
+  assert.equal(seen, g.BLOCK_REASON.rate, "peu de messages, mais tres gros");
+  for (let i = 0; i < g.QUOTA.topics; i++) assert.equal(g.meterMessage("sujets", `s/${i}`, 10, true, T0), null);
+  assert.equal(g.meterMessage("sujets", "s/trop", 10, false, T0), g.BLOCK_REASON.topics);
+});
+
+test("quota : vider un sujet ne libere sa place qu'une fois le sujet efface du broker", () => {
+  let r: string | null = null, n = 0;
+  for (; n < 2000 && !r; n++) { r = g.meterMessage("ruse", `s/${n}`, 10, false, T0); r ??= g.meterMessage("ruse", `s/${n}`, 0, false, T0); }
+  assert.equal(r, g.BLOCK_REASON.topics);
+  assert.equal(n, g.QUOTA.topics + 1);
+  g.meterMessage("propre", "a", 10, false, T0); g.meterMessage("propre", "a", 0, false, T0);
+  g.meterMessage("propre", "b", 10, false, T0); g.meterMessage("propre", "b", 0, false, T0); g.meterMessage("propre", "b", 10, false, T0 + 5);
+  assert.deepEqual(g.clearedTopics(T0 + 59_000).filter((c) => c.box === "propre"), []);
+  assert.deepEqual(g.clearedTopics(T0 + 60_000).filter((c) => c.box === "propre"), [{ box: "propre", path: "a" }], "republie entre-temps : garde");
+  assert.deepEqual(g.clearedTopics(T0 + 61_000).filter((c) => c.box === "propre"), []);
 });
 
 test("mise a l'ecart : au passage du relais, appliquee au broker, gardee, puis levee toute seule", async () => {
-  let applied: string[][] = [];
+  const applied: { boxes: string[]; restart: boolean }[] = [];
   let fail = false;
-  g.startBoxGuard(async () => { if (fail) throw new Error("superviseur absent"); applied.push(g.blockedBoxes(T0)); });
-  for (let i = 0; i < g.QUOTA.topics; i++) assert.equal(admit(`${ROOT}/mauvais/s/${i}`, false, false, T0), true);
-  assert.equal(admit(`${ROOT}/mauvais/s/trop`, false, false, T0), false);
-  assert.equal(admit(`${ROOT}/mauvais/s/1`, false, false, T0), false, "plus rien de lui n'est lu");
-  assert.equal(admit(`${ROOT}/bon/s/1`, false, false, T0), true, "les autres ne sont pas touches");
+  g.startBoxGuard(async (restart: boolean) => { if (fail) throw new Error("superviseur absent"); applied.push({ boxes: g.blockedBoxes(), restart }); });
+  applyFacts(f, "mauvais", [{ fact: FACT.presence, online: true }], T0);
+  for (let i = 0; i < g.QUOTA.topics; i++) assert.equal(admit(i ? `${ROOT}/mauvais/s/${i}` : `${ROOT}/mauvais`, 5, false, T0), true);
+  assert.equal(admit(`${ROOT}/mauvais/s/trop`, 5, false, T0), false, "le sujet sans chemin compte aussi");
+  assert.equal(admit(`${ROOT}/mauvais/s/1`, 5, false, T0), false, "plus rien de lui n'est lu");
+  assert.equal(admit(`${ROOT}/bon/s/1`, 5, false, T0), true, "les autres ne sont pas touches");
+  assert.equal(admit(`${ROOT}/relay/s/1`, 5, false, T0), false);
+  assert.equal(admit(`${ROOT}/a b/s/1`, 5, false, T0), false);
+  assert.equal(deviceOnline(FAM, "mauvais"), false, "hors ligne des l'ecart : son testament ne passera pas");
   await new Promise((r) => setTimeout(r, 20));
-  assert.deepEqual(applied, [["mauvais"]]);
-  assert.equal(g.gateOf(FAM, "mauvais", T0), g.GATE.blocked);
+  assert.deepEqual(applied, [{ boxes: ["mauvais"], restart: false }], "personne n'est coupe");
+  assert.equal(g.gateOf(FAM, "mauvais"), g.GATE.blocked);
+  assert.throws(() => publishCommand(`${ROOT}/mauvais/cmd`, "x", false, true), /non admise/);
+  assert.throws(() => publishCommand(`${ROOT}/mauvais/oubli`, "x", true, true), /relais/, "l'ordre d'oubli, retenu, l'attend");
+  await store.saveBoxBlock({ deviceId: "relay", reason: "rate", until: T0 + g.BLOCK_MS });
   await g.loadBlocks();
-  assert.deepEqual(g.blockedBoxes(T0), ["mauvais"], "un redemarrage du portail ne le readmet pas");
+  assert.deepEqual(g.blockedBoxes(), ["mauvais"], "un redemarrage du portail ne le readmet pas, et le relais n'est jamais ecarte");
+  await store.removeBoxBlock("relay");
   await g.releaseDue(T0 + g.BLOCK_MS - 1);
   assert.equal(applied.length, 1, "pas avant terme");
   fail = true;
@@ -58,19 +79,25 @@ test("mise a l'ecart : au passage du relais, appliquee au broker, gardee, puis l
   assert.equal(applied.length, 1);
   fail = false;
   await g.releaseDue(T0 + g.BLOCK_MS + 1);
-  assert.deepEqual(applied.at(-1), [], "ACL non appliquee : retentee au tour suivant");
+  assert.deepEqual(applied.at(-1), { boxes: [], restart: true }, "ACL non appliquee : retentee au tour suivant, toujours avec redemarrage");
   assert.equal(applied.length, 2);
-  assert.equal(g.gateOf(FAM, "mauvais", T0), g.GATE.open);
+  assert.equal(g.gateOf(FAM, "mauvais"), g.GATE.open);
   assert.deepEqual(await store.listBoxBlocks(), []);
+  // une seconde levee dans l'heure attend : elles redemarrent le broker
+  g.blockBox("autre", g.BLOCK_REASON.rate, T0 + 60_000);
+  await g.releaseDue(T0 + g.BLOCK_MS + 120_000);
+  assert.deepEqual(g.blockedBoxes(), ["autre"]);
+  await g.releaseDue(T0 + g.BLOCK_MS + g.RELEASE_EVERY_MS);
+  assert.deepEqual(g.blockedBoxes(), []);
 });
 
-test("ACL : un boitier ecarte est interdit a son nom, jamais le relais ni un nom invalide", () => {
-  const acl = brokerAcl(["a", "b"], ["opf-1"]);
+test("ACL : un boitier ecarte est interdit a son nom ; un nom fautif est ignore sans bloquer les autres", () => {
+  const acl = brokerAcl(["a", "b"], ["relay", "x\nuser relay", "a b", "opf-1"]);
   assert.match(acl, /^user opf-1\ntopic deny a\/opf-1\/#\ntopic deny b\/opf-1\/#$/m);
   assert.match(acl, /^pattern readwrite a\/%u\/#$/m);
+  assert.equal(acl.match(/deny/g)?.length, 2);
+  assert.equal(acl.match(/^user /gm)?.length, 2, "le relais et le boitier ecarte");
   assert.doesNotMatch(brokerAcl(["a"]), /deny/);
-  assert.throws(() => brokerAcl(["a"], ["relay"]), /invalide/);
-  assert.throws(() => brokerAcl(["a"], ["x\nuser relay"]), /invalide/);
 });
 
 test("version non officielle : commandee jusqu'a la date, plus apres, sauf pour se mettre a jour ou s'oublier", async () => {
@@ -83,6 +110,9 @@ test("version non officielle : commandee jusqu'a la date, plus apres, sauf pour 
     applyFacts(f, "off", [{ fact: FACT.presence, online: true }, { fact: FACT.box, firmware: "1.0.0" }], T0);
     assert.equal(deviceUsable(FAM, "perso"), true, "avant la date, rien ne change");
     at(AFTER);
+    setPublished(FAM, ["1.0.0"], AFTER - 1);
+    assert.equal(g.gateOf(FAM, "perso"), g.GATE.open, "version jamais vue : pas jugee sur une liste lue avant elle");
+    setPublished(FAM, ["1.0.0"], AFTER);
     assert.equal(g.gateOf(FAM, "perso"), g.GATE.unofficial);
     assert.equal(deviceUsable(FAM, "perso"), false);
     assert.equal(deviceUsable(FAM, "off"), true);

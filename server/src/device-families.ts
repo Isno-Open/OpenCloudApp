@@ -351,6 +351,8 @@ export function onFamilyRegistered(l: (f: FamilyDecl) => void): void {
   for (const f of families.values()) l(f);
 }
 export const familyById = (id: string): FamilyDecl | null => families.get(id) ?? null;
+/** Boitier que le portail n'ecoute plus : hors ligne pour tous, ce qu'on savait de ses appareils reste. */
+export function markOffline(family: string, box: string): void { const s = boxes.get(key(family, box)); if (s) { s.online = false; s.update = null; } }
 export const deviceFamilies = (): readonly FamilyDecl[] => [...families.values()];
 export const familyByRoot = (root: string): FamilyDecl | null => [...families.values()].find((f) => f.topicRoot === root) ?? null;
 export const clearDeviceFamilies = (): void => { families.clear(); boxes.clear(); };   // tests

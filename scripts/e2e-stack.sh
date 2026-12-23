@@ -255,6 +255,8 @@ chk "oubli : le boitier a quitte le compte" "$(curl -s -b "$J" "$B/" | grep -o "
 chk "oubli : l'autre boitier reste" "$(curl -s -b "$J" "$B/" | grep -o "$ID" | head -1 | wc -l)" 1
 docker run --rm -v "$WORK/b2:/d:ro" "${PUB2[@]}" -t "famille-test/$ID2/status" -n   # retenu efface
 
+wait_restart() { sleep 2; for _ in $(seq 1 60); do curl -s -o /dev/null "$B/api/setup/status" && break; sleep 1; done; sleep 1; curl -s -o /dev/null -c "$J" -X POST -d 'user=operateur@exemple.fr&pass=operateur-e2e' "$B/api/login"; }
+
 echo "== garde : une carte qui encombre le broker est ecartee, sans couper les autres"
 BROKER_START=$(docker inspect -f '{{.State.StartedAt}}' isno-mqtt)
 GP2=(-h "$LAN" -p 18883 --cafile /d/ca.pem --cert /d/cert.pem --key /d/key.pem)
@@ -269,6 +271,18 @@ kept() { docker run --rm -v "$WORK/pki:/d:ro" eclipse-mosquitto:2.0.22 mosquitto
 chk "ecartee : ses messages ne sont plus acceptes, et ceux d'avant sont effaces" "$(kept "famille-test/$ID2/#")" 0
 chk "l'autre carte garde les siens" "$([ "$(kept "famille-test/$ID/#")" -gt 0 ] && echo oui)" oui
 chk "le broker n'a pas redemarre : personne n'est coupe" "$(docker inspect -f '{{.State.StartedAt}}' isno-mqtt)" "$BROKER_START"
+# levee : on avance l'echeance en base, le portail redemarre (il relit les mises a l'ecart), et la garde passe dans la minute
+docker exec isno-cloud-server node --input-type=module -e "
+const c = await import('/app/server/dist/config.js'); c.applyStoreEnv(c.loadConfig());
+const s = await import('/app/server/dist/store.js'); await s.init(); await s.saveBoxBlock({ deviceId: '$ID2', reason: 'topics', until: 1 }); process.exit(0);" >/dev/null 2>&1
+docker restart isno-cloud-server >/dev/null; wait_restart
+chk "portail redemarre : toujours ecartee tant que la garde n'est pas passee" "$(docker exec isno-cloud-server grep -c "^user $ID2$" /broker-config/acl)" 1
+for _ in $(seq 1 90); do docker exec isno-cloud-server grep -q "^user $ID2$" /broker-config/acl || break; sleep 1; done
+sleep 5
+chk "levee : la carte n'est plus interdite" "$(docker exec isno-cloud-server grep -c "^user $ID2$" /broker-config/acl)" 0
+docker run --rm -v "$WORK/b2:/d:ro" "${PUB2[@]}" -t "famille-test/$ID2/retour" -m x
+chk "levee : ses messages sont acceptes de nouveau" "$(kept "famille-test/$ID2/#")" 1
+docker run --rm -v "$WORK/b2:/d:ro" "${PUB2[@]}" -t "famille-test/$ID2/retour" -n
 rm -rf "$WORK/pki"
 
 echo "== nom du boitier : unique dans le compte, transmis au boitier (retenu)"
@@ -405,7 +419,6 @@ chk "sans messagerie : API « oubli » fermee" "$(curl -s -o /dev/null -w '%{htt
 
 echo "== page Plugins : catalogue ISNO, installation par le superviseur, reglages, retrait"
 # le portail redemarre de lui-meme apres activation ou retrait : on attend son retour, puis on se reconnecte
-wait_restart() { sleep 2; for _ in $(seq 1 60); do curl -s -o /dev/null "$B/api/setup/status" && break; sleep 1; done; sleep 1; curl -s -o /dev/null -c "$J" -X POST -d 'user=operateur@exemple.fr&pass=operateur-e2e' "$B/api/login"; }
 PL=$(curl -s -b "$J" "$B/plugins")
 chk "Plugins : « Connexion par mot de passe » active, avec son ecrou" "$(echo "$PL" | grep -c 'href="/plugins/local-accounts"')" 1
 chk "Plugins : elle se retire (la connexion est native)" "$(echo "$PL" | grep -c 'data-disable="local-accounts"')" 1

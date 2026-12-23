@@ -5,7 +5,7 @@
 //   l'adresse interne du broker. Rien de tout cela ne doit casser le rendu des pages : on journalise.
 import { init, getAccount, createAccount } from '@opencloudapp/core/store.js';
 import { DEFAULT_CAP } from '@opencloudapp/core/entitlement.js';
-import { startRelay } from '@opencloudapp/core/mqtt.js';
+import { startRelay, eraseCleared } from '@opencloudapp/core/mqtt.js';
 import { loadConfig, applyStoreEnv } from '@opencloudapp/core/config.js';
 import { ensureCA, ensureRelayCert } from '@opencloudapp/core/pki.js';
 import { prepareBroker, brokerInternal, applyBlockedBoxes } from '#lib/server/broker.ts';
@@ -31,13 +31,15 @@ export function boot(): Promise<void> {
     startGoogleUnlinking();   // avant les plugins : un compte ferme pendant l'arret est retire des leur chargement
     try { await loadPlugins(enabledPlugins()); } catch (e) { log('plugins', e); }
     try { await loadBlocks(); } catch (e) { log('garde', e); }   // avant l'ACL du broker, qui les ecarte
-    startBoxGuard(applyBlockedBoxes);
+    startBoxGuard(applyBlockedBoxes, eraseCleared);
     try {
       const r = await prepareBroker(new URL(cfg.brokerPublicUrl).hostname);
       if (!r.ok) log('broker', r.error);
+    } catch (e) { log('broker', e); }   // le relais se branche quand meme : le broker tourne peut-etre deja
+    try {
       const internal = await brokerInternal();
       if ('error' in internal) log('relais', internal.error); else startRelay(internal.url);
-    } catch (e) { log('broker/relais', e); }
+    } catch (e) { log('relais', e); }
     startOfficialVersions();   // versions publiees des familles (inactif sans regle dans la configuration)
     startGoogleReporting();   // Report State vers Google sur mise a jour d'un boitier (inactif sans cle HomeGraph)
   })();
