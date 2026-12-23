@@ -57,6 +57,7 @@
       <div class="ab-head">
         <span class={['dot', { off: !b.online }]}></span><strong>{b.name}</strong>{#if b.name !== b.id}<span class="mono">{b.id}</span>{/if}
         <span class="role">{b.family ? b.family[data.lang] : s.boxFamilyMissing}</span>
+        {#if b.suspendedUntil !== null}<span class="role pending" data-suspended>{s.suspendedTag}</span>{/if}
         {#if b.updateAvailable}<span class="role pending">{s.updAvail}</span>{/if}
         {#if b.trial}<span class="role pending">{s.fleetTrial}</span>{/if}
       </div>

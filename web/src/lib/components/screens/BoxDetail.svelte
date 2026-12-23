@@ -12,7 +12,7 @@
   import type { Appareil, Boitier } from '#lib/types.ts';
   import { isKnownAppareil } from '#lib/types.ts';
   import { KIND_PLACE } from '@opencloudapp/core/family-contract.js';
-  import UnofficialNotice from '#lib/components/devices/UnofficialNotice.svelte';
+  import BoxNotices from '#lib/components/devices/BoxNotices.svelte';
   import DeviceCard from '#lib/components/devices/DeviceCard.svelte';
   import DeviceList from '#lib/components/devices/DeviceList.svelte';
   import BoxListEditor from '#lib/components/lists/BoxListEditor.svelte';
@@ -216,7 +216,7 @@
 </div>
 
 <div class="subpanel" data-panel={TAB.cfg} hidden={tab !== TAB.cfg}>
-  {#if b.unofficial}<UnofficialNotice notice={b.unofficial} {lang} />{/if}
+  <BoxNotices boitier={b} {lang} {now} />
   <div class="cfg-grid">
     <div class="panel">
       <h3>{s.availability} <span class="ro">{s.readonly}</span></h3>

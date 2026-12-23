@@ -1,7 +1,7 @@
 <script lang="ts">
   // Accueil « Mes appareils » : chaque boitier en section, ses appareils dessous.
   import CloudLayout from '#lib/components/layout/CloudLayout.svelte';
-  import UnofficialNotice from '#lib/components/devices/UnofficialNotice.svelte';
+  import BoxNotices from '#lib/components/devices/BoxNotices.svelte';
   import DeviceCard from '#lib/components/devices/DeviceCard.svelte';
   import UnknownDeviceCard from '#lib/components/devices/UnknownDeviceCard.svelte';
   import LinkCodeForm from '#lib/components/LinkCodeForm.svelte';
@@ -105,7 +105,7 @@
         <span style="flex:1"></span>
         <a class="gear" href={appareilHref(b.id, data.lang)} title={s.configure} aria-label={`${s.configure} ${b.name}`}><GearIcon /></a>
       </div>
-      {#if b.unofficial}<UnofficialNotice notice={b.unofficial} lang={data.lang} />{/if}
+      <BoxNotices boitier={b} lang={data.lang} now={data.now} />
       {#if dragError}<p class="note error" role="alert">{dragError}</p>{/if}
       {#if covers.length}
         <div class="hw-grid">

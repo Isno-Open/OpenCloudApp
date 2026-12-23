@@ -2,13 +2,13 @@
 // que le relais sait (device-families.ts), jamais l'etat lui-meme. Ce qu'un module en fait ne touche rien.
 import { listDevices } from "./store.js";
 import { familyById, boxState } from "./device-families.js";
-import { deviceOnline } from "./mqtt.js";
+import { deviceUsable } from "./mqtt.js";
 import type { ModuleBox, ModuleDevice } from "./module-contract.js";
 import type { Device } from "./types.js";
 
 /** Le relais (essais : un faux). */
 export type BoxesIo = { list: (account: string) => Promise<Device[]>; online: (family: string, box: string) => boolean };
-const IO: BoxesIo = { list: listDevices, online: deviceOnline };
+const IO: BoxesIo = { list: listDevices, online: deviceUsable };
 
 /** Un boitier du magasin, avec ce que le relais en sait. */
 export function moduleBox(d: Device, online: boolean): ModuleBox {

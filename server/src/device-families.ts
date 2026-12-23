@@ -383,6 +383,8 @@ export type BoxState = { online: boolean | null; disabled: boolean; forgotten: b
 /** Une liste du boitier : ses elements (null tant qu'il ne l'a pas publiee) et les options de ses choix. */
 export type BoxListState = { items: readonly ListItem[] | null; options: ListOptions };
 /** Bornes de l'attente : un boitier qui publierait des etats sans jamais annoncer d'appareil ne remplit pas la memoire. */
+/** Identifiant d'un boitier : le nom de son certificat, un segment de topic. */
+export const BOX_ID_RE = NAME_RE;
 const EARLY_DEVICES_MAX = 64, EARLY_CONTROLS_MAX = 16;
 /** Plus grand nombre d'appareils qu'un boitier peut annoncer, a l'accueil d'une part, sur sa page (telecommandes,
  *  horaires) d'autre part. Le cloud est ouvert aux firmwares modifies : sans cette borne, une seule carte pourrait

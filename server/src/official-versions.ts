@@ -13,7 +13,7 @@ export type OfficialRule = {
   contributeUrl: string;           // ou proposer ses modifications
   exempt: readonly string[];       // boitiers admis quelle que soit leur version (ex. boitier de demonstration)
 };
-export type OfficialNotice = Pick<OfficialRule, "from" | "installUrl" | "contributeUrl"> & { version: string };
+export type OfficialNotice = Pick<OfficialRule, "from" | "installUrl" | "contributeUrl"> & { version: string; refused: boolean };
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -39,9 +39,9 @@ export function publishedVersions(page: unknown): string[] {
 }
 
 /** L'avis a montrer pour ce boitier, ou null. Liste ou version inconnue : aucun, on n'accuse pas sans savoir. */
-export function officialNotice(rule: OfficialRule | null, box: string, version: string | null, published: ReadonlySet<string> | null): OfficialNotice | null {
+export function officialNotice(rule: OfficialRule | null, box: string, version: string | null, published: ReadonlySet<string> | null, now: number = Date.now()): OfficialNotice | null {
   if (!rule || !version || !published?.size || published.has(version) || rule.exempt.includes(box)) return null;
-  return { version, from: rule.from, installUrl: rule.installUrl, contributeUrl: rule.contributeUrl };
+  return { version, refused: now >= Date.parse(rule.from), from: rule.from, installUrl: rule.installUrl, contributeUrl: rule.contributeUrl };
 }
 
 const PER_PAGE = 100, PAGES_MAX = 10, REFRESH_MS = 60 * 60 * 1000, TIMEOUT_MS = 5000;
@@ -91,9 +91,18 @@ export function startOfficialVersions(): void {
 /** L'avis pour un boitier, d'apres cette regle. Une version toute neuve n'est pas encore dans la liste : elle est
  *  relue avant de montrer l'avis. */
 export async function checkedNotice(rule: OfficialRule | null, family: string, box: string, version: string | null, now: number = Date.now(), get: typeof fetch = fetch): Promise<OfficialNotice | null> {
-  const seen = (): OfficialNotice | null => officialNotice(rule, box, version, lists.get(family) ?? null);
+  const seen = (): OfficialNotice | null => officialNotice(rule, box, version, lists.get(family) ?? null, now);
   if (rule && seen() && now - (triedAt.get(family) ?? 0) >= RECHECK_MS) await reload(family, rule, now, get);
   return seen();
+}
+/** La date est passee et la version n'est pas officielle : le portail ne commande plus ce boitier. Repond tout de
+ *  suite, d'apres la liste connue ; si elle date, elle est relue pour la fois suivante (version toute neuve). */
+export function refusedSince(family: string, box: string, version: string | null, now: number = Date.now()): boolean {
+  let rule: OfficialRule | null;
+  try { rule = officialRule(loadConfig()?.officialVersions, family); } catch { return false; }
+  if (officialNotice(rule, box, version, lists.get(family) ?? null, now)?.refused !== true) return false;
+  void checkedNotice(rule, family, box, version, now);
+  return true;
 }
 /** L'avis pour un boitier de cette instance. */
 export async function noticeFor(family: string, box: string, version: string | null): Promise<OfficialNotice | null> {

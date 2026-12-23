@@ -255,6 +255,22 @@ chk "oubli : le boitier a quitte le compte" "$(curl -s -b "$J" "$B/" | grep -o "
 chk "oubli : l'autre boitier reste" "$(curl -s -b "$J" "$B/" | grep -o "$ID" | head -1 | wc -l)" 1
 docker run --rm -v "$WORK/b2:/d:ro" "${PUB2[@]}" -t "famille-test/$ID2/status" -n   # retenu efface
 
+echo "== garde : une carte qui encombre le broker est ecartee, sans couper les autres"
+BROKER_START=$(docker inspect -f '{{.State.StartedAt}}' isno-mqtt)
+GP2=(-h "$LAN" -p 18883 --cafile /d/ca.pem --cert /d/cert.pem --key /d/key.pem)
+# plus de sujets retenus que le quota (box-guard.ts QUOTA.topics)
+docker run --rm -v "$WORK/b2:/d:ro" eclipse-mosquitto:2.0.22 sh -c "i=0; while [ \$i -lt 520 ]; do mosquitto_pub ${GP2[*]} -r -t famille-test/$ID2/s/\$i -m x & i=\$((i+1)); [ \$((i%20)) = 0 ] && wait; done; wait" >/dev/null 2>&1
+for _ in $(seq 1 20); do docker exec isno-cloud-server grep -q "^user $ID2$" /broker-config/acl && break; sleep 1; done
+chk "quota depasse : la carte est interdite dans l'ACL" "$(docker exec isno-cloud-server grep -c "^topic deny famille-test/$ID2/#$" /broker-config/acl)" 1
+sleep 2
+docker run --rm -v "$WORK/b2:/d:ro" "${PUB2[@]}" -t "famille-test/$ID2/apres" -m x
+docker cp isno-cloud-server:/data/pki "$WORK/pki" >/dev/null; chmod -R a+rX "$WORK/pki"
+kept() { docker run --rm -v "$WORK/pki:/d:ro" eclipse-mosquitto:2.0.22 mosquitto_sub -h "$LAN" -p 18883 --cafile /d/ca.crt --cert /d/relay.crt --key /d/relay.key -i e2e-garde -t "$1" -W 3 2>/dev/null | wc -l; }
+chk "ecartee : ses messages ne sont plus acceptes, et ceux d'avant sont effaces" "$(kept "famille-test/$ID2/#")" 0
+chk "l'autre carte garde les siens" "$([ "$(kept "famille-test/$ID/#")" -gt 0 ] && echo oui)" oui
+chk "le broker n'a pas redemarre : personne n'est coupe" "$(docker inspect -f '{{.State.StartedAt}}' isno-mqtt)" "$BROKER_START"
+rm -rf "$WORK/pki"
+
 echo "== nom du boitier : unique dans le compte, transmis au boitier (retenu)"
 chk "nom : renommage accepte" "$(curl -s -b "$J" -X POST -H 'content-type: application/json' -d "{\"device_id\":\"$ID\",\"name\":\"Maison E2E\"}" "$B/api/boitier/rename")" '{"ok":true}'
 chk "nom : transmis au boitier, retenu" "$(docker run --rm -v "$WORK:/d:ro" "${SUB[@]}" -t "famille-test/$ID/cloud/name" -C 1 -W 5 2>/dev/null)" "Maison E2E"

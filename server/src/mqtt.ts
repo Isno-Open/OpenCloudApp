@@ -5,7 +5,8 @@
 // (`<racine>/+/#`), passe chaque message a la famille (device-families.ts), et publie les commandes
 // qu'elle traduit, toujours sous `<racine>/<boitier>/`.
 import { touchDevice, releaseDevice } from "./store.js";
-import { applyMessage, onFamilyRegistered, boxState } from "./device-families.js";
+import { applyMessage, onFamilyRegistered, boxState, deviceFamilies } from "./device-families.js";
+import { meterMessage, blockBox, boxBlock, gateOf, GATE, BLOCK_REASON } from "./box-guard.js";
 import mqtt, { type MqttClient } from "mqtt";
 import { readFileSync } from "node:fs";
 import { PKI_FILES } from "./pki.js";
@@ -25,6 +26,8 @@ export const isLiveActivity = (retained: boolean, onlineNow: boolean | null): bo
 
 /** Le boitier est-il connecte ? Faute d'annonce (jamais vu), non. */
 export const deviceOnline = (family: string, box: string): boolean => boxState(family, box)?.online === true;
+/** Le boitier est-il connecte ET admis (box-guard.ts) ? C'est ce qui decide si on le commande. */
+export const deviceUsable = (family: string, box: string): boolean => deviceOnline(family, box) && gateOf(family, box) === GATE.open;
 
 // Ecouteurs « boitier mis a jour » : appeles apres chaque message applique (meme modele que
 // onFamilyRegistered). Le portail s'en sert pour pousser l'etat a Google (Report State) ; le coeur
@@ -59,6 +62,30 @@ export async function whenRelaySettled(timeoutMs: number): Promise<boolean> {
   return true;
 }
 
+/** `<racine>/<boitier>/<chemin>` decoupe, pour une famille installee ; null sinon. */
+function splitTopic(topic: string): { family: string; root: string; box: string; path: string } | null {
+  const f = deviceFamilies().find((x) => topic.startsWith(`${x.topicRoot}/`));
+  if (!f) return null;
+  const rest = topic.slice(f.topicRoot.length + 1), cut = rest.indexOf("/");
+  return cut > 0 ? { family: f.id, root: f.topicRoot, box: rest.slice(0, cut), path: rest.slice(cut + 1) } : null;
+}
+/** Le message d'un boitier passe-t-il ? Un boitier qui depasse son quota est ecarte ; ce qu'un boitier ecarte a
+ *  laisse sur le broker est efface au passage (il ne peut plus le republier). */
+export function admit(topic: string, empty: boolean, retained: boolean, now: number): boolean {
+  const at = splitTopic(topic);
+  if (!at) return true;
+  if (!boxBlock(at.box, now)) {
+    const reason = meterMessage(at.box, at.path, empty, retained, now);
+    if (!reason) return true;
+    const topics = blockBox(at.box, reason, now);
+    // trop de sujets : le broker les garde sur son disque, on les efface ; trop de debit : son etat reste
+    if (reason === BLOCK_REASON.topics) for (const path of topics) client?.publish(`${at.root}/${at.box}/${path}`, "", { qos: 0, retain: true });
+    return false;
+  }
+  if (!empty && boxBlock(at.box, now)?.reason === BLOCK_REASON.topics) client?.publish(topic, "", { qos: 0, retain: true });
+  return false;
+}
+
 const released = new Set<string>();   // boitiers oublies deja retires
 let client: MqttClient | null = null;
 function get(brokerUrl: string): MqttClient {
@@ -73,6 +100,7 @@ function get(brokerUrl: string): MqttClient {
   client.on("message", (t: string, p: Buffer, packet: { retain: boolean }) => {
     const now = Date.now();
     if (packet.retain) lastRetainedAt = now;   // le flot des retenus n'est pas retombe (voir relaySettled)
+    if (!admit(t, p.length === 0, packet.retain, now)) return;
     const r = applyMessage(t, p.toString("utf8"), packet.retain, now);
     if (!r) return;
     for (const l of boxUpdateListeners) { try { l(r.family.id, r.box); } catch (e) { console.error("[mqtt relay] hook boitier:", e instanceof Error ? e.message : e); } }
@@ -115,8 +143,13 @@ export function startRelay(brokerUrl: string): void {
   });
 }
 
-/** Publie une commande deja verifiee (device-families.ts buildCommand). */
-export function publishCommand(topic: string, payload: string, retain: boolean): void {
+/** Publie une commande deja verifiee (device-families.ts buildCommand). Un boitier qui n'est pas admis ne recoit
+ *  rien : c'est ici le seul passage de toute commande. `evenUnofficial` : l'oubli et la mise a jour, qui restent
+ *  ouverts a une version non officielle (c'est par la qu'elle redevient admise). */
+export function publishCommand(topic: string, payload: string, retain: boolean, evenUnofficial = false): void {
+  const at = splitTopic(topic);
+  const gate = at ? gateOf(at.family, at.box) : GATE.open;
+  if (gate === GATE.blocked || (gate === GATE.unofficial && !evenUnofficial)) throw new Error(`carte non admise (${gate})`);
   if (!client) throw new Error("relais non démarré");
   client.publish(topic, payload, { qos: 1, retain });
 }

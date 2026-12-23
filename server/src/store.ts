@@ -1,6 +1,6 @@
 // Frontière DB unique. Le serveur n'importe QUE ce module. Implémentation choisie au démarrage :
 // MONGO_URL défini -> MongoDB (ISNO) ; sinon -> SQLite (défaut self-host). Pluggable, pas de JSON.
-import type { Account, Device, Pairing, DeviceAuth, PushSubscriptionRow } from "./types.js";
+import type { Account, Device, Pairing, DeviceAuth, PushSubscriptionRow, BoxBlock } from "./types.js";
 import { setBoxOwnerResolver } from "./box-events.js";
 export type { Account, Device, Pairing, DeviceAuth, PushSubscriptionRow };
 
@@ -48,6 +48,9 @@ export const touchAccount = (a: string, at: number): Promise<void> => m().touchA
 export const renameDevice = (d: string, a: string, name: string): Promise<void> => m().renameDevice(d, a, name);
 export const removeDevice = (d: string, a: string): Promise<void> => m().removeDevice(d, a);
 export const releaseDevice = (d: string): Promise<void> => m().releaseDevice(d);
+export const saveBoxBlock = (b: BoxBlock): Promise<void> => m().saveBoxBlock(b);
+export const listBoxBlocks = (): Promise<BoxBlock[]> => m().listBoxBlocks();
+export const removeBoxBlock = (d: string): Promise<void> => m().removeBoxBlock(d);
 export const addPairing = (p: Pairing): Promise<void> => m().addPairing(p);
 export const takePairing = (c: string): Promise<Pairing | null> => m().takePairing(c);
 export const ensureAccount = (id: string, cap: number, name?: string, source?: string): Promise<void> => m().ensureAccount(id, cap, name, source);

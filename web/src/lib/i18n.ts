@@ -58,7 +58,7 @@ interface S {
   /** etat d'une carte en un mot : en ligne, cloud coupe sur la carte, ou hors ligne (panne) */
   presence: (online: boolean, cloudDisabled: boolean) => string;
   // version non officielle (official-versions.ts)
-  unofficialTitle: string; unofficialText: (version: string, day: string) => string; unofficialKeeps: string; unofficialInstall: string; unofficialContribute: string;
+  unofficialTitle: string; unofficialText: (version: string, day: string) => string; unofficialRefused: (version: string, day: string) => string; unofficialKeeps: string; suspendedTitle: string; suspendedText: (when: string) => string; suspendedTag: string; unofficialInstall: string; unofficialContribute: string;
   cloudMode: string; cloudModeValue: (online: boolean, cloudDisabled: boolean) => string; updAvail: string; configure: string; devicesWord: string;
   // page appareil (configuration)
   backBoxes: string; leadBoitier: (id: string, count: number, uptime?: string) => string;
@@ -152,6 +152,9 @@ export const STRINGS = {
     presence: (on, dis) => (on ? 'en ligne' : dis ? 'cloud désactivé sur la carte' : 'hors ligne'),
     unofficialTitle: 'Version non officielle',
     unofficialText: (v, d) => `Cette carte utilise la version ${v}, qui ne fait pas partie des versions publiées. À partir du ${d}, ce cloud n'acceptera plus que les versions officielles. D'ici là, rien ne change : installez une version officielle, ou proposez vos modifications au projet.`,
+    unofficialRefused: (v, d) => `Cette carte utilise la version ${v}, qui ne fait pas partie des versions publiées. Depuis le ${d}, ce cloud n'accepte plus que les versions officielles : ses appareils ne se pilotent plus d'ici. Installez une version officielle et la carte revient toute seule.`,
+    suspendedTitle: 'Carte mise en pause', suspendedTag: 'en pause',
+    suspendedText: (w) => `Cette carte a envoyé beaucoup trop de messages au cloud. Elle est en pause et sera admise de nouveau ${w}. Vérifiez sa version : une version officielle ne fait pas cela.`,
     unofficialKeeps: "Le pilotage sur place et par Home Assistant continuera de fonctionner, quelle que soit la version.",
     unofficialInstall: 'Installer une version officielle', unofficialContribute: 'Proposer mes modifications',
     cloudMode: 'Mode cloud', cloudModeValue: (on, dis) => (on ? 'activé' : dis ? 'désactivé sur la carte' : 'inconnu (carte injoignable)'), updAvail: 'maj dispo', configure: 'Configurer', devicesWord: 'volets',
@@ -288,6 +291,9 @@ export const STRINGS = {
     presence: (on, dis) => (on ? 'online' : dis ? 'cloud turned off on the box' : 'offline'),
     unofficialTitle: 'Unofficial version',
     unofficialText: (v, d) => `This box runs version ${v}, which is not one of the published versions. From ${d}, this cloud will only accept official versions. Until then nothing changes: install an official version, or propose your changes to the project.`,
+    unofficialRefused: (v, d) => `This box runs version ${v}, which is not one of the published versions. Since ${d}, this cloud only accepts official versions: its devices can no longer be controlled from here. Install an official version and the box comes back on its own.`,
+    suspendedTitle: 'Box paused', suspendedTag: 'paused',
+    suspendedText: (w) => `This box sent far too many messages to the cloud. It is paused and will be accepted again ${w}. Check its version: an official one does not do this.`,
     unofficialKeeps: 'Local control and Home Assistant will keep working, whatever the version.',
     unofficialInstall: 'Install an official version', unofficialContribute: 'Propose my changes',
     cloudMode: 'Cloud mode', cloudModeValue: (on, dis) => (on ? 'on' : dis ? 'turned off on the box' : 'unknown (box unreachable)'), updAvail: 'update', configure: 'Configure', devicesWord: 'shutters',

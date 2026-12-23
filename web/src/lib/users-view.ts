@@ -18,6 +18,7 @@ export type AdminBox = {
   id: string; name: string; family: { fr: string; en: string } | null;   // null : famille non installee
   board: string | null;   // carte DECLAREE par le firmware (ex. isno-super) : information, pas preuve
   firmware: string; latest: string | null; updateAvailable: boolean; trial: boolean;
+  suspendedUntil: number | null;   // ecarte pour avoir depasse son quota (box-guard.ts)
   online: boolean; cloudDisabled: boolean; lastSeenAt: number | null; pairedAt: number | null;
   devices: number; rssiDbm: number | null; minFreeHeap: number | null; uptimeS: number | null;
   lastReset: { fr: string; en: string } | null;

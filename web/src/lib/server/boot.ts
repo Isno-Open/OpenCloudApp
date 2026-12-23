@@ -8,7 +8,8 @@ import { DEFAULT_CAP } from '@opencloudapp/core/entitlement.js';
 import { startRelay } from '@opencloudapp/core/mqtt.js';
 import { loadConfig, applyStoreEnv } from '@opencloudapp/core/config.js';
 import { ensureCA, ensureRelayCert } from '@opencloudapp/core/pki.js';
-import { prepareBroker, brokerInternal } from '#lib/server/broker.ts';
+import { prepareBroker, brokerInternal, applyBlockedBoxes } from '#lib/server/broker.ts';
+import { loadBlocks, startBoxGuard } from '@opencloudapp/core/box-guard.js';
 import { startOfficialVersions } from '@opencloudapp/core/official-versions.js';
 import { loadPlugins, enabledPlugins } from '@opencloudapp/core/plugins.js';
 import { startGoogleReporting, startGoogleUnlinking } from '#lib/server/google-report.ts';
@@ -29,6 +30,8 @@ export function boot(): Promise<void> {
     // les familles de boitiers viennent des plugins : chargees AVANT le relais, qui s'abonne a leurs racines
     startGoogleUnlinking();   // avant les plugins : un compte ferme pendant l'arret est retire des leur chargement
     try { await loadPlugins(enabledPlugins()); } catch (e) { log('plugins', e); }
+    try { await loadBlocks(); } catch (e) { log('garde', e); }   // avant l'ACL du broker, qui les ecarte
+    startBoxGuard(applyBlockedBoxes);
     try {
       const r = await prepareBroker(new URL(cfg.brokerPublicUrl).hostname);
       if (!r.ok) log('broker', r.error);
